@@ -31,12 +31,33 @@ export const PREVIEW_COOKIE = "pw_preview";
  * variable cannot be matched by an empty query string — with nothing set there
  * is no door at all and the waitlist holds everyone.
  */
+import { auth } from "@/auth";
+
 export async function isOwner(): Promise<boolean> {
   const token = process.env.WAITLIST_PREVIEW_TOKEN;
-  if (!token || token.length < 8) return false;
-
   const jar = await cookies().catch(() => null);
-  return jar?.get(PREVIEW_COOKIE)?.value === token;
+
+  if (token && token.length >= 8 && jar?.get(PREVIEW_COOKIE)?.value === token) {
+    return true;
+  }
+
+  try {
+    const session = await auth();
+    if (session?.user?.email) {
+      const email = session.user.email.toLowerCase();
+      if (
+        email === "sayan@pagewisr.com" ||
+        email === "sayan@pixelora.art" ||
+        email === "appdev.sayan@gmail.com"
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return false;
 }
 
 /* ------------------------------------------------------------------ */
