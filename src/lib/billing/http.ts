@@ -34,7 +34,7 @@ export const originOf = (request: Request) => {
   return (
     process.env.AUTH_URL?.replace(/\/$/, "") ||
     process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    (host ? `${proto}://${host}` : new URL(request.url).origin)
+    "https://pagewisr.com"
   );
 };
 
