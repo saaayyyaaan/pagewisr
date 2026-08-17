@@ -15,8 +15,28 @@ import { BillingError } from "@/lib/billing/service";
  * one and a checkout return URL pointing at `http://10.0.0.4:3000` is a dead
  * end for the customer.
  */
-export const originOf = (request: Request) =>
-  process.env.AUTH_URL?.replace(/\/$/, "") || new URL(request.url).origin;
+export const originOf = (request: Request) => {
+  const host =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const proto =
+    request.headers.get("x-forwarded-proto") ||
+    (process.env.NODE_ENV === "production" ? "https" : "http");
+
+  if (
+    host &&
+    !host.includes("localhost") &&
+    !host.includes("127.0.0.1") &&
+    !host.includes("0.0.0.0")
+  ) {
+    return `${proto}://${host}`;
+  }
+
+  return (
+    process.env.AUTH_URL?.replace(/\/$/, "") ||
+    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
+    (host ? `${proto}://${host}` : new URL(request.url).origin)
+  );
+};
 
 const STATUS: Record<BillingError["code"], number> = {
   unconfigured: 503,

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { PREVIEW_COOKIE } from "@/lib/waitlist/gate";
+import { originOf } from "@/lib/billing/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const home = new URL("/", url.origin);
+  const home = new URL("/", originOf(request));
 
   if (url.searchParams.get("clear")) {
     const response = NextResponse.redirect(home);
