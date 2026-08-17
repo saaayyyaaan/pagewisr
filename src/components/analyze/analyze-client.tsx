@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useAuthDialog } from "@/components/auth/auth-dialog";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
@@ -15,6 +16,7 @@ import { Label, Tick } from "@/components/ui/marks";
 import { Reveal, RevealLines, Stagger, StaggerItem } from "@/components/ui/reveal";
 import { ShaderBackdrop } from "@/components/ui/shader-backdrop";
 import { Report } from "@/components/analyze/report";
+import { UpgradeCards } from "@/components/analyze/upgrade-cards";
 import { ShareBar } from "@/components/share/share-bar";
 import {
   CaptureVisual,
@@ -27,6 +29,7 @@ import {
   TypeVisual,
 } from "@/components/analyze/card-visuals";
 import type { Evaluation, PageEvidence } from "@/lib/engine/types";
+import { waitForPro } from "@/lib/billing-client";
 import { cn } from "@/lib/utils";
 
 type Phase = "idle" | "fetching" | "thinking" | "writing" | "done" | "error";
@@ -188,7 +191,32 @@ const rise = (delay: number) => ({
   transition: { duration: 0.7, delay, ease: EASE },
 });
 
-export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
+export function AnalyzeClient({
+  initialUrl = "",
+  initialPublish = true,
+  signedIn = false,
+  justPaid = false,
+}: {
+  initialUrl?: string;
+  /** The listing choice, carried back across a sign-in. */
+  initialPublish?: boolean;
+  /**
+   * Back from a checkout that succeeded. The entitlement is written by a
+   * webhook, which can arrive after the customer does, so the scan waits for
+   * it rather than being refused for a plan that has just been paid for.
+   */
+  justPaid?: boolean;
+  /**
+   * Whether there is an account behind this page.
+   *
+   * The server refuses an anonymous scan outright — a scan costs a browser, a
+   * capture and a model call, and there is nothing to count a free allowance
+   * against without an account. This flag only means the page can say so
+   * before the work starts instead of after it is refused.
+   */
+  signedIn?: boolean;
+}) {
+  const auth = useAuthDialog();
   const [url, setUrl] = useState(initialUrl);
   const [goal, setGoal] = useState("");
   const [audience, setAudience] = useState("");
@@ -217,7 +245,9 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
    * and costs the owner nothing — but it is one click to turn off, and the
    * server only lists what this flag says.
    */
-  const [publish, setPublish] = useState(true);
+  const [publish, setPublish] = useState(initialPublish);
+  /* The gap between paying and the webhook arriving, said out loud. */
+  const [settling, setSettling] = useState(false);
   const [listed, setListed] = useState(false);
   /* The site's own icon, resolved by the server before the analysis began. */
   const [favicon, setFavicon] = useState<string | null>(null);
@@ -261,6 +291,26 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
     async (value: string, opts?: { goal?: string; audience?: string }) => {
       const trimmed = value.trim();
       if (!trimmed) return;
+
+      /**
+       * No account, no scan — and the page says so here rather than spending a
+       * minute of somebody's time to end on "sign in to scan".
+       *
+       * The address and the listing choice travel with them, so signing in
+       * lands back on this page with the scan already starting. This is a
+       * courtesy, not the gate: the gate is on the server, which refuses an
+       * anonymous request whatever the browser believes about itself.
+       */
+      if (!signedIn) {
+        auth.open({
+          next: `/analyze?url=${encodeURIComponent(trimmed)}${
+            publish ? "" : "&publish=0"
+          }`,
+          reason:
+            "A scan opens your page in a real browser and runs a full review, so it needs an account to belong to. The first one is free.",
+        });
+        return;
+      }
 
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -371,7 +421,7 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
         setPhase("error");
       }
     },
-    [publish],
+    [publish, signedIn, auth],
   );
 
   /* Follow the capture down the page as each new screen arrives. */
@@ -386,13 +436,27 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
     });
   }, [shots, pageHeight]);
 
-  /* A URL handed over from the landing page runs straight away —
-     nobody should have to type it twice. */
+  /* A URL handed over from the landing page — or carried through a sign-in or
+     a checkout — runs straight away. Nobody should have to type it twice.
+
+     The one thing worth waiting for is a payment: Pro is switched on by a
+     webhook from Dodo, and starting the scan before it lands would refuse the
+     customer for the plan they have just bought. */
   useEffect(() => {
     if (!initialUrl.trim() || started.current) return;
     started.current = true;
-    void run(initialUrl);
-  }, [initialUrl, run]);
+
+    if (!justPaid) {
+      void run(initialUrl);
+      return;
+    }
+
+    setSettling(true);
+    void waitForPro().finally(() => {
+      setSettling(false);
+      void run(initialUrl);
+    });
+  }, [initialUrl, justPaid, run]);
 
   const reset = () => {
     abortRef.current?.abort();
@@ -488,7 +552,9 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
                 disabled={!url.trim()}
                 className="group inline-flex h-10 shrink-0 items-center gap-2 rounded-[9px] bg-orange px-4 text-[13px] font-medium text-white transition-colors duration-300 hover:bg-warm disabled:bg-white/20 disabled:text-white/40"
               >
-                Analyze free
+                {/* Says what pressing it does. A button labelled "Analyze
+                    free" that opens a sign-in page is a small lie. */}
+                {signedIn ? "Analyze free" : "Sign in to analyze"}
                 <ArrowUp
                   className="size-3.5 rotate-45 transition-transform duration-300 group-enabled:group-hover:translate-x-0.5 group-enabled:group-hover:-translate-y-0.5"
                   strokeWidth={2.2}
@@ -496,11 +562,23 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
               </button>
             </div>
 
+            {/* Payment lands before the webhook that records it does. Rather
+                than an idle-looking page, say what is being waited for. */}
+            {settling && (
+              <p className="mt-3 flex items-center gap-2 text-[12.5px] text-white/60">
+                <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+                Payment received — switching your account to Pro, then this scan
+                starts on its own.
+              </p>
+            )}
+
             {/* Asked before the scan runs, not after it finishes.
-                A listing is free exposure — the ranking links straight to the
-                report, with the site's own icon and address — but it is the
-                owner's call, and the server lists nothing this box does not
-                say yes to. */}
+                A listing is free exposure — the site's icon, address and
+                scores on the public ranking — and that is the whole of it.
+                The written review is a separate switch on the report itself,
+                so ticking this never publishes what the review says. It is
+                the owner's call either way, and the server lists nothing this
+                box does not say yes to. */}
             <button
               type="button"
               role="switch"
@@ -524,7 +602,8 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
                 </span>
                 <span className="block text-[11.5px] leading-[1.45] text-white/45">
                   Free exposure: your site appears in the public ranking with
-                  its score, icon and link. You can remove it at any time.
+                  its score, icon and link. Scores only — the written report
+                  stays private. You can remove it at any time.
                 </span>
               </span>
             </button>
@@ -644,6 +723,7 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
                       aria-hidden
                       width={16}
                       height={16}
+                      decoding="async"
                       className="size-4 shrink-0 rounded-[4px] object-contain"
                     />
                   )}
@@ -738,8 +818,8 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
               the same width as the status band above them. */}
           <div className="mx-auto grid max-w-[1400px] gap-3 lg:grid-cols-[1fr_296px]">
             <div className="hair overflow-hidden rounded-[14px] bg-white shadow-[0_10px_30px_-24px_rgba(0,0,0,0.35)]">
-              <div className="flex items-center gap-3 border-b border-ink/8 bg-offwhite/50 px-4 py-3">
-                <span className="flex gap-1.5">
+              <div className="flex items-center gap-2 border-b border-ink/8 bg-offwhite/50 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+                <span className="hidden gap-1.5 sm:flex">
                   {[0, 1, 2].map((i) => (
                     <span key={i} className="size-[7px] rounded-full bg-hairline" />
                   ))}
@@ -774,15 +854,19 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
                   as the browser photographs it. */}
               <div
                 ref={liveView}
-                /* Same 16:9 window as the report preview, so the page does
-                   not change shape when the capture finishes. */
-                className="no-bar relative aspect-video overflow-y-auto bg-paper"
+                /* Same window as the report preview, so the page does not
+                   change shape when the capture finishes — 16:9 once the
+                   column is wide, a fixed height on a phone where 16:9 is
+                   barely taller than the chrome bar. */
+                className="no-bar relative h-[380px] overflow-y-auto bg-paper sm:aspect-video sm:h-auto"
               >
                 {evidence?.screenshot ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     src={evidence.screenshot}
                     alt={`Screenshot of ${target}`}
+                    loading="lazy"
+                    decoding="async"
                     className="block w-full select-none"
                     draggable={false}
                   />
@@ -799,6 +883,7 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
                         alt=""
                         aria-hidden
                         draggable={false}
+                        decoding="async"
                         className="absolute left-0 w-full select-none"
                         style={{ top: `${(s.y / pageHeight) * 100}%` }}
                       />
@@ -812,6 +897,7 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
                     <img
                       src={preview}
                       alt={`${target} as it first loaded`}
+                      decoding="async"
                       className="block w-full select-none"
                       draggable={false}
                     />
@@ -896,29 +982,36 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
               </p>
             )}
             {errorCode === "signin_required" ? (
-              <Link
-                href="/signin?next=/analyze"
+              /* The dialog, over this page, so the address they typed is still
+                 sitting in the field when they come back to it. */
+              <button
+                type="button"
+                onClick={() =>
+                  auth.open({
+                    next: `/analyze?url=${encodeURIComponent(url.trim() || target)}`,
+                  })
+                }
                 className="mt-4 inline-flex h-9 items-center gap-2 rounded-[7px] bg-ink px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-void"
               >
                 Sign in
                 <ArrowRight className="size-3.5" strokeWidth={2} />
-              </Link>
+              </button>
             ) : errorCode === "upgrade_required" ? (
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Link
-                  href="/dashboard/subscription"
-                  className="inline-flex h-9 items-center gap-2 rounded-[7px] bg-orange px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-warm"
-                >
-                  See Pro — $9.99 a month
-                  <ArrowRight className="size-3.5" strokeWidth={2} />
-                </Link>
+              /* The plans are here rather than a page away: they typed an
+                 address a second ago, and the answer to "why can't I" is the
+                 price. Paying returns to this scan, already filled in. */
+              <>
+                <UpgradeCards
+                  returnTo={`/analyze?url=${encodeURIComponent(url.trim() || target)}${publish ? "" : "&publish=0"}`}
+                />
                 <Link
                   href="/dashboard"
-                  className="inline-flex h-9 items-center gap-2 rounded-[7px] border border-ink/15 px-4 text-[12.5px] font-medium text-ink transition-colors hover:border-ink/40"
+                  className="link-underline mt-4 inline-flex items-center gap-1.5 text-[12.5px] text-graphite transition-colors hover:text-ink"
                 >
-                  Your report
+                  Or open the report you already have
+                  <ArrowRight className="size-3.5" strokeWidth={2} />
                 </Link>
-              </div>
+              </>
             ) : (
               <button
                 type="button"
@@ -943,7 +1036,10 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
               id={savedId}
               host={target}
               score={evaluation.overallScore ?? 0}
-              shared={listed}
+              /* A run is always stored private, whatever was ticked before it
+                 started: the box on the form lists the score, and publishing
+                 the report is a decision made here, on the report. */
+              shared={false}
               listed={listed}
               owner
               className="mb-3"

@@ -249,6 +249,81 @@ body {
   }
 }
 
+/* ---------- the gradient, without WebGL ----------
+
+   A painted stand-in for the shader: the same three colours, in roughly the
+   same places, as CSS gradients. It costs nothing and paints with the first
+   frame of HTML.
+
+   It is not only a placeholder. Where a device should not be running a WebGL
+   canvas at all — a phone, a machine with four cores, someone who has asked
+   for reduced motion, a metered connection — this is the background, full
+   stop. Those visitors get a page that paints immediately instead of one that
+   spends 600KB of JavaScript arriving at nearly the same picture. */
+
+.shader-poster {
+  background-color: #000208;
+  background-image:
+    radial-gradient(
+      75% 60% at 18% 32%,
+      rgba(77, 97, 255, 0.85) 0%,
+      rgba(77, 97, 255, 0) 62%
+    ),
+    radial-gradient(
+      55% 48% at 74% 22%,
+      rgba(122, 134, 207, 0.62) 0%,
+      rgba(122, 134, 207, 0) 66%
+    ),
+    radial-gradient(
+      90% 75% at 52% 105%,
+      rgba(0, 0, 0, 0.92) 0%,
+      rgba(0, 0, 0, 0) 70%
+    ),
+    linear-gradient(160deg, #06103a 0%, #000208 55%, #000000 100%);
+}
+
+/* ---------- skeletons ----------
+
+   A loading placeholder is a promise about what is coming, so these are shaped
+   like the thing they stand in for rather than being one grey box. The sheen
+   travels rather than the whole block pulsing: a pulse reads as "broken", a
+   sweep reads as "working". */
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@utility skeleton {
+  background-color: rgba(0, 0, 0, 0.055);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.75) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+/* On the dark panels the sheen has to be light-on-dark or it disappears. */
+.dark-zone .skeleton,
+.skeleton-dark {
+  background-color: rgba(255, 255, 255, 0.07);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.13) 50%,
+    transparent 100%
+  );
+}
+
 @keyframes float-y {
   0%,
   100% {
@@ -335,6 +410,12 @@ body {
   .spin-slow,
   .nudge-y {
     animation: none !important;
+  }
+  /* The skeleton keeps its fill — it still has to read as "not content yet" —
+     but stops moving. */
+  .skeleton {
+    animation: none !important;
+    background-image: none !important;
   }
   *,
   *::before,

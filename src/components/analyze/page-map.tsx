@@ -48,8 +48,8 @@ export function PageMap({
   return (
     <div className="hair overflow-hidden rounded-[12px] bg-white">
       {/* browser chrome */}
-      <div className="flex items-center gap-3 border-b border-ink/8 px-4 py-3">
-        <span className="flex gap-1.5">
+      <div className="flex items-center gap-2 border-b border-ink/8 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+        <span className="hidden gap-1.5 sm:flex">
           {["#e5e3df", "#e5e3df", "#e5e3df"].map((c, i) => (
             <span
               key={i}
@@ -58,7 +58,8 @@ export function PageMap({
             />
           ))}
         </span>
-        <span className="hair truncate rounded-[6px] px-2.5 py-1 text-[11px] text-ash">
+        {/* min-w-0 so a long URL truncates instead of stretching the bar. */}
+        <span className="hair min-w-0 truncate rounded-[6px] px-2.5 py-1 text-[11px] text-ash">
           {url}
         </span>
         <span className="t-label ml-auto hidden shrink-0 text-ash sm:block">
@@ -68,7 +69,7 @@ export function PageMap({
 
       <div
         ref={scroller}
-        className="no-bar aspect-video overflow-y-auto bg-offwhite/60 px-4 py-5 md:px-6"
+        className="no-bar h-[380px] overflow-y-auto bg-offwhite/60 px-3 py-4 sm:aspect-video sm:h-auto sm:px-4 sm:py-5 md:px-6"
       >
         <div className="space-y-2.5">
           {blocks.map((b) => {

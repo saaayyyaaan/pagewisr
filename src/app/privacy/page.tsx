@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
-import { PageHero, DocSection, DocList } from "@/components/layout/page-shell";
+import {
+  PageHero,
+  DocSection,
+  DocList,
+  Reveal,
+} from "@/components/layout/page-shell";
 import { site } from "@/lib/data";
 
 export const metadata: Metadata = {
@@ -15,12 +19,17 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
 
       <main className="min-h-screen bg-offwhite">
         <PageHero
           label={`Last updated ${site.updated}`}
-          title="Your data, and what we actually do with it."
+          title={[
+            <span key="1">Your data, and what</span>,
+            <span key="2" className="text-white/40 italic">
+              we actually do with it.
+            </span>,
+          ]}
           lead="No cookie banners full of partners, no advertising trackers, no data sold to anyone. This page says exactly what is stored, why, and how to make it go away."
         />
 
@@ -221,7 +230,7 @@ export default function PrivacyPage() {
               </p>
             </DocSection>
 
-            <div className="rule-t mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 pt-8">
+            <Reveal className="rule-t mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 pt-8">
               <p className="text-[13.5px] text-graphite">
                 Something here unclear or wrong?
               </p>
@@ -232,12 +241,18 @@ export default function PrivacyPage() {
                 Email {site.email}
               </a>
               <Link
+                href="/terms"
+                className="link-underline text-[13px] text-graphite transition-colors hover:text-ink"
+              >
+                Terms of service
+              </Link>
+              <Link
                 href="/refunds"
                 className="link-underline text-[13px] text-graphite transition-colors hover:text-ink"
               >
                 Refund policy
               </Link>
-            </div>
+            </Reveal>
           </div>
         </div>
       </main>

@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { auth, signOut } from "@/auth";
 import { AccountMenu } from "@/components/layout/account-menu";
+import { SignInButton } from "@/components/auth/sign-in-button";
 
 /**
  * The account control in the nav. A server component, so the session is read
@@ -12,14 +12,8 @@ export async function Account() {
   const user = session?.user;
 
   if (!user) {
-    return (
-      <Link
-        href="/signin"
-        className="hidden h-[32px] shrink-0 items-center rounded-[7px] bg-white px-3.5 text-[11.5px] font-medium tracking-[-0.01em] whitespace-nowrap text-ink transition-colors duration-300 hover:bg-paper sm:inline-flex"
-      >
-        Sign in
-      </Link>
-    );
+    /* Opens the dialog over whatever page this is, and comes back to it. */
+    return <SignInButton className="hidden sm:inline-flex" />;
   }
 
   return (

@@ -8,7 +8,13 @@ import { Card, EASE, ScoreTile, gradeOf, GRADE_WORD } from "@/components/analyze
 import { motion } from "framer-motion";
 import { ShaderBackdrop } from "@/components/ui/shader-backdrop";
 import { Label } from "@/components/ui/marks";
+import { useAuthDialog } from "@/components/auth/auth-dialog";
 import { DashboardShell, EmptyState } from "@/components/dashboard/shell";
+import {
+  LoadingAnnounce,
+  OverviewBodySkeleton,
+  Skeleton,
+} from "@/components/ui/skeleton";
 import {
   BeforeAfter,
   DarkStat,
@@ -32,6 +38,7 @@ const SCORE_LABELS = [
 
 export function DashboardOverview() {
   const router = useRouter();
+  const auth = useAuthDialog();
   const [url, setUrl] = useState("");
 
   /* History is an external store, read through useSyncExternalStore so it
@@ -55,14 +62,6 @@ export function DashboardOverview() {
       avg(sites.map((s) => s.latest.scores?.[key])) ?? 0,
   }));
 
-  if (!ready) {
-    return (
-      <DashboardShell sites={[]} title="Overview">
-        <div className="hair h-64 animate-pulse rounded-[14px] bg-white/60" />
-      </DashboardShell>
-    );
-  }
-
   /* The page redirects signed-out visitors, so this only shows if a session
      expires while the tab is open. */
   if (signedOut) {
@@ -71,6 +70,20 @@ export function DashboardOverview() {
         <EmptyState
           title="Your session has ended"
           body="Sign in again to see your saved reports."
+          action={
+            <button
+              type="button"
+              onClick={() =>
+                auth.open({
+                  next: "/dashboard",
+                  reason: "Your reports are saved to your account. Sign back in and they are all still here.",
+                })
+              }
+              className="mt-8 inline-flex h-10 items-center gap-2 rounded-[8px] bg-orange px-5 text-[12.5px] font-medium text-white transition-colors duration-300 hover:bg-warm"
+            >
+              Sign in
+            </button>
+          }
         />
       </DashboardShell>
     );
@@ -81,13 +94,25 @@ export function DashboardOverview() {
       sites={sites}
       title="Overview"
       hint={
-        scans.length
+        ready && scans.length
           ? `${scans.length} scan${scans.length === 1 ? "" : "s"} · ${sites.length} site${sites.length === 1 ? "" : "s"}`
           : undefined
       }
     >
+      {!ready && <LoadingAnnounce what="your dashboard" />}
+
       {/* The dark panel the whole product opens with, carried into the
-          dashboard so this does not read as a different application. */}
+          dashboard so this does not read as a different application.
+
+          It is drawn on the first frame whether or not the history has
+          arrived, and that is deliberate: the shader inside it is the slowest
+          thing on the page to start, so putting it behind a data fetch meant
+          the dashboard opened on a flat placeholder and then swapped it for
+          the real gradient a moment later — a second loading state for
+          something that never needed to load at all. The panel, the shader
+          and the input box need nothing from the server, so they are simply
+          here. Only the headline and the four figures wait, and they wait as
+          placeholders inside a panel that is already finished. */}
       <motion.section
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -100,13 +125,19 @@ export function DashboardOverview() {
           <div className="min-w-0">
             <Label invert>Your workspace</Label>
 
-            <h2 className="display mt-5 max-w-xl text-[clamp(1.5rem,2.8vw,2.35rem)] text-white">
-              {sites.length === 0
-                ? "Analyze your first page."
-                : improving.length > 0
-                  ? `${improving.length} of your ${sites.length} ${sites.length === 1 ? "site is" : "sites are"} improving.`
-                  : "Scan again to see what your changes were worth."}
-            </h2>
+            {ready ? (
+              <h2 className="display mt-5 max-w-xl text-[clamp(1.5rem,2.8vw,2.35rem)] text-white">
+                {sites.length === 0
+                  ? "Analyze your first page."
+                  : improving.length > 0
+                    ? `${improving.length} of your ${sites.length} ${sites.length === 1 ? "site is" : "sites are"} improving.`
+                    : "Scan again to see what your changes were worth."}
+              </h2>
+            ) : (
+              /* One line of the same size, in the same place, so the sentence
+                 lands where the bar was instead of pushing the form down. */
+              <Skeleton className="mt-5 h-8 w-[min(420px,85%)]" />
+            )}
 
             <form
               className="mt-8 flex w-full max-w-[520px] items-center gap-2 rounded-[13px] border border-white/15 bg-white/[0.06] p-2 backdrop-blur-sm"
@@ -136,27 +167,40 @@ export function DashboardOverview() {
             </form>
           </div>
 
-          {sites.length > 0 && (
+          {!ready ? (
             <dl className="grid grid-cols-2 gap-x-10 gap-y-6 sm:grid-cols-4 md:gap-x-12">
-              <DarkStat label="Sites" value={String(sites.length)} />
-              <DarkStat label="Scans" value={String(scans.length)} />
-              <DarkStat
-                label="Average"
-                value={average != null ? String(average) : "—"}
-                note={average != null ? GRADE_WORD[gradeOf(average)] : undefined}
-              />
-              <DarkStat
-                label="Improving"
-                value={`${improving.length}`}
-                note={`of ${sites.length}`}
-                accent={improving.length > 0}
-              />
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i}>
+                  <Skeleton className="h-[9px] w-14" />
+                  <Skeleton className="mt-3 h-7 w-12" />
+                </div>
+              ))}
             </dl>
+          ) : (
+            sites.length > 0 && (
+              <dl className="grid grid-cols-2 gap-x-10 gap-y-6 sm:grid-cols-4 md:gap-x-12">
+                <DarkStat label="Sites" value={String(sites.length)} />
+                <DarkStat label="Scans" value={String(scans.length)} />
+                <DarkStat
+                  label="Average"
+                  value={average != null ? String(average) : "—"}
+                  note={average != null ? GRADE_WORD[gradeOf(average)] : undefined}
+                />
+                <DarkStat
+                  label="Improving"
+                  value={`${improving.length}`}
+                  note={`of ${sites.length}`}
+                  accent={improving.length > 0}
+                />
+              </dl>
+            )
           )}
         </div>
       </motion.section>
 
-      {sites.length === 0 ? (
+      {!ready ? (
+        <OverviewBodySkeleton />
+      ) : sites.length === 0 ? (
         <EmptyState
           title="No scans yet"
           body="Analyze a page and it will be kept here, so you can come back to the report and watch the score move as you fix things."

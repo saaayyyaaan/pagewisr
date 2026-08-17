@@ -9,6 +9,11 @@ import type { CategoryScores } from "@/lib/engine/types";
  * The type is restated here rather than imported from `@/lib/db/community`,
  * which is server-only: this file is bundled for the browser and a stray
  * runtime import of that module would take the build with it.
+ *
+ * It is scores and identity, and that is the whole list. No summary, no
+ * biggest problem, nothing else the report says — being listed publishes a
+ * number, not a review. It also carries no account id: the ranking is about
+ * websites, not the people who scanned them.
  */
 export type CommunityEntry = {
   host: string;
@@ -16,13 +21,12 @@ export type CommunityEntry = {
   name: string;
   category: string;
   favicon: string | null;
-  userId: string;
   overallScore: number;
   scores: CategoryScores;
-  summary: string;
-  biggestProblem: string;
   scanId: string;
   shotKey: string | null;
+  /** Whether the owner separately made the written report public. */
+  reportShared: boolean;
   at: string;
   firstAt: string;
   firstScore: number;

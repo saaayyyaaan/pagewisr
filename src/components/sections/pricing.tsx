@@ -6,6 +6,8 @@ import { Check, Loader2, Minus } from "lucide-react";
 import { Label } from "@/components/ui/marks";
 import { Button } from "@/components/ui/button";
 import { Reveal, RevealLines, Stagger, StaggerItem, part } from "@/components/ui/reveal";
+import { useAuthDialog } from "@/components/auth/auth-dialog";
+import { useWaitlist } from "@/components/waitlist/waitlist";
 import { beginCheckout } from "@/lib/billing-client";
 import { pricing, type Billing } from "@/lib/data";
 import { cn } from "@/lib/utils";
@@ -33,8 +35,19 @@ const NOTES = [
 function CheckoutButton({ billing, label }: { billing: Billing; label: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const auth = useAuthDialog();
+  const waitlist = useWaitlist();
 
   const go = async () => {
+    /* Nobody is buying a subscription to something they cannot open yet. The
+       server refuses the checkout anyway — see the guard in
+       /api/billing/checkout — so this is only about asking for the right thing
+       instead of showing them a 403. */
+    if (waitlist.active) {
+      waitlist.open("pricing");
+      return;
+    }
+
     setBusy(true);
     setError(null);
 
@@ -44,7 +57,13 @@ function CheckoutButton({ billing, label }: { billing: Billing; label: string })
       return;
     }
     if (!res.ok && res.code === "signin_required") {
-      window.location.href = "/signin?next=/dashboard/subscription";
+      /* Not a detour — the dialog opens over the pricing table, and signing in
+         lands on the subscription page ready to buy. */
+      setBusy(false);
+      auth.open({
+        next: "/dashboard/subscription",
+        reason: "A subscription belongs to an account, so this needs you signed in before the checkout opens.",
+      });
       return;
     }
     if (!res.ok && res.code === "already_on_plan") {
@@ -65,7 +84,11 @@ function CheckoutButton({ billing, label }: { billing: Billing; label: string })
         className="group inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-[7px] bg-orange px-5.5 text-[13px] font-medium tracking-[-0.01em] text-white transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-warm hover:scale-[1.015] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:scale-100"
       >
         {busy && <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />}
-        {busy ? "Opening checkout…" : label}
+        {waitlist.active
+          ? "Join the waitlist"
+          : busy
+            ? "Opening checkout…"
+            : label}
       </button>
       {error && (
         <p className="mt-3 text-[12.5px] leading-[1.45] text-orange">{error}</p>

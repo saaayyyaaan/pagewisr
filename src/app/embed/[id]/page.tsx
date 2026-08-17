@@ -55,6 +55,7 @@ export default async function EmbedPage({
                   aria-hidden
                   width={20}
                   height={20}
+                  decoding="async"
                   className="size-5 shrink-0 rounded-[5px] object-contain"
                 />
               )}

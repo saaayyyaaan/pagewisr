@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Mail } from "lucide-react";
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
 import { PageHero, DocList } from "@/components/layout/page-shell";
 import { XMark } from "@/components/share/brand-icons";
@@ -19,12 +18,17 @@ export const metadata: Metadata = {
 export default function ContactPage() {
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
 
       <main className="min-h-screen bg-offwhite">
         <PageHero
           label="Contact"
-          title="Write to a person, not a ticket system."
+          title={[
+            <span key="1">Write to a person,</span>,
+            <span key="2" className="text-white/40 italic">
+              not a ticket system.
+            </span>,
+          ]}
           lead="There is no support desk and no chatbot. Everything that arrives is read by the person who built PageWisr, usually within the day."
         />
 

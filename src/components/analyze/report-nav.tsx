@@ -198,7 +198,9 @@ export function ReportNav({
               transition={{ duration: 0.3, ease: EASE }}
               className="overflow-hidden"
             >
-              <div className="mt-2 rounded-[11px] border border-ink/10 bg-white p-2.5 shadow-[0_10px_40px_-16px_rgba(8,8,8,0.28)]">
+              {/* Twenty-odd sections is taller than a phone, so the sheet
+                  scrolls inside itself rather than off the screen. */}
+              <div className="no-bar mt-2 max-h-[65vh] overflow-y-auto overscroll-contain rounded-[11px] border border-ink/10 bg-white p-2.5 shadow-[0_10px_40px_-16px_rgba(8,8,8,0.28)]">
                 {list}
               </div>
             </motion.div>

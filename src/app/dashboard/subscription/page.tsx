@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
 import { SubscriptionManager } from "@/components/dashboard/subscription";
 
@@ -19,7 +18,7 @@ export default async function SubscriptionPage() {
 
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
       <main className="min-h-screen bg-offwhite">
         <SubscriptionManager />
       </main>

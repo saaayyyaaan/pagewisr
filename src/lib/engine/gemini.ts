@@ -11,7 +11,13 @@ import {
 import { SYSTEM_INSTRUCTION, buildUserPrompt } from "./prompt";
 import { gatherEvidence } from "./extract";
 import type { CaptureProgress } from "./capture";
-import type { Evaluation, PageBlock, PageEvidence, ScoreNote } from "./types";
+import type {
+  Evaluation,
+  PageBlock,
+  PageEvidence,
+  PreviousRun,
+  ScoreNote,
+} from "./types";
 
 export const MODEL = process.env.PAGEWISR_MODEL ?? "gemini-3.5-flash-lite";
 
@@ -97,6 +103,12 @@ function generationConfig(): GenerateContentConfig {
 export type AnalyzeOptions = {
   goal?: string;
   audience?: string;
+  /**
+   * The last run of this same site by this same account, when there is one.
+   * It turns the report into a comparison: the model is shown what it asked
+   * for last time and has to say what happened to each item.
+   */
+  previous?: PreviousRun;
 };
 
 /**
@@ -677,6 +689,8 @@ function withDefaults(parsed: Partial<Evaluation>): Evaluation {
     strengths: parsed.strengths ?? [],
     weaknesses: parsed.weaknesses ?? [],
     unknowns: parsed.unknowns ?? [],
+    /* Only a re-scan has one, and only the route knows whether this was one. */
+    progress: parsed.progress ?? null,
     scoreNotes: parsed.scoreNotes ?? ({} as Evaluation["scoreNotes"]),
     linkReview: parsed.linkReview ?? {
       whatWorks: [],

@@ -65,8 +65,9 @@ export function PageShot({
 
   return (
     <div className="hair overflow-hidden rounded-[12px] bg-white">
-      <div className="flex items-center gap-3 border-b border-ink/8 px-4 py-3">
-        <span className="flex gap-1.5">
+      <div className="flex items-center gap-2 border-b border-ink/8 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+        {/* Decoration only, and the first thing to go when the bar is tight. */}
+        <span className="hidden gap-1.5 sm:flex">
           {[0, 1, 2].map((i) => (
             <span key={i} className="size-[7px] rounded-full bg-hairline" />
           ))}
@@ -97,17 +98,23 @@ export function PageShot({
         )}
       </div>
 
+      {/* 16:9 is right once the column is wide; on a phone it leaves a strip
+          barely taller than the chrome bar, so give it a real height instead. */}
       <div
         ref={scroller}
-        className="no-bar aspect-video overflow-y-auto bg-paper"
+        className="no-bar h-[380px] overflow-y-auto bg-paper sm:aspect-video sm:h-auto"
       >
         {showingMobile ? (
-          <div className="flex justify-center bg-offwhite/70 px-4 py-5">
-            <div className="relative w-[300px] overflow-hidden rounded-[14px] border border-ink/10 bg-white shadow-sm">
+          <div className="flex justify-center bg-offwhite/70 px-2 py-4 sm:px-4 sm:py-5">
+            {/* Never wider than the column it sits in — a fixed 300px frame
+                overflows a phone and the overhang cannot be scrolled to. */}
+            <div className="relative w-full max-w-[300px] overflow-hidden rounded-[14px] border border-ink/10 bg-white shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={mobile.screenshot}
                 alt={`${url} on a phone`}
+                loading="lazy"
+                decoding="async"
                 className="block w-full select-none"
                 draggable={false}
               />
@@ -133,6 +140,8 @@ export function PageShot({
             <img
               src={desktop.screenshot}
               alt={`Screenshot of ${url}`}
+              loading="lazy"
+              decoding="async"
               className="block w-full select-none"
               draggable={false}
             />
@@ -190,7 +199,7 @@ export function PageShot({
         )}
       </div>
 
-      <p className="border-t border-ink/8 px-4 py-2.5 text-[11px] text-ash">
+      <p className="border-t border-ink/8 px-3 py-2.5 text-[11px] text-ash sm:px-4">
         {showingMobile
           ? `Your page on a 390px phone screen, ${mobile.size.height}px tall.`
           : `Your real page at ${size.width}px wide. Hover a box or an issue to focus it.`}

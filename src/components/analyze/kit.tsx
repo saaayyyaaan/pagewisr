@@ -444,7 +444,11 @@ export function Zone({
 }) {
   return (
     <div
-      className={cn("p-5 md:p-7", !last && "border-b border-ink/8", className)}
+      className={cn(
+        "p-4 sm:p-5 md:p-7",
+        !last && "border-b border-ink/8",
+        className,
+      )}
     >
       {children}
     </div>

@@ -116,8 +116,13 @@ async function post(path: string, body?: unknown): Promise<ActionResult> {
   }
 }
 
-export const beginCheckout = (plan: PlanKey) =>
-  post("/api/billing/checkout", { plan });
+/**
+ * `next` is where to land once the payment goes through — the analyze page
+ * passes the scan that was refused, so paying carries on where it stopped.
+ * The server only honours a path on this site.
+ */
+export const beginCheckout = (plan: PlanKey, next?: string) =>
+  post("/api/billing/checkout", next ? { plan, next } : { plan });
 
 export const changePlan = (plan: PlanKey) =>
   post("/api/billing/change-plan", { plan });
@@ -127,6 +132,35 @@ export const cancelSubscription = () => post("/api/billing/cancel");
 export const resumeSubscription = () => post("/api/billing/resume");
 
 export const openBillingPortal = () => post("/api/billing/portal");
+
+/**
+ * Waits for a just-paid subscription to become real.
+ *
+ * Coming back from checkout, the payment has gone through but the webhook
+ * that records it may not have landed yet — so an immediate scan would be
+ * refused for the plan the customer has this second bought. Poll briefly and
+ * answer honestly if it never arrives; the caller decides what to do then.
+ */
+export async function waitForPro(timeoutMs = 15000, stepMs = 1500) {
+  const deadline = Date.now() + timeoutMs;
+
+  for (;;) {
+    try {
+      const res = await fetch("/api/billing/subscription", {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.subscription?.pro) return true;
+      }
+    } catch {
+      /* Offline for a moment. The deadline still applies. */
+    }
+
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
+}
 
 /** "14 March 2026", or nothing if the date is missing. */
 export const longDate = (iso: string | null) =>

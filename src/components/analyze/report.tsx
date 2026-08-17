@@ -568,7 +568,10 @@ export function Report({
                     hint="Your actual page. Every issue is drawn on the element it was found on."
                   >
                     <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
-                      <div className="lg:col-span-7">
+                      {/* min-w-0: grid items refuse to shrink past their
+                          content by default, which is how a wide screenshot
+                          pushes the column over the edge of a phone. */}
+                      <div className="min-w-0 lg:col-span-7">
                         <div className="lg:sticky lg:top-[222px]">
                           {evidence?.screenshot && evidence.page ? (
                             <PageShot
@@ -607,7 +610,7 @@ export function Report({
                         </div>
                       </div>
 
-                      <div className="lg:col-span-5">
+                      <div className="min-w-0 lg:col-span-5">
                         {device === "mobile" && evidence?.mobile ? (
                           <MobileIssues
                             issues={mobileIssues}
@@ -1483,9 +1486,9 @@ function Section({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: EASE }}
-      className="hair rounded-[14px] bg-white p-5 md:p-8"
+      className="hair rounded-[14px] bg-white p-4 sm:p-5 md:p-8"
     >
-      <div className="mb-7 flex flex-wrap items-baseline justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-3 sm:mb-7">
         <Label>{title}</Label>
         {hint && <p className="text-[12px] text-ash">{hint}</p>}
       </div>

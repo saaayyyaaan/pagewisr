@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { ShaderGradient } from "@shadergradient/react";
+import type { ShaderGradient } from "@shadergradient/react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,6 +12,16 @@ import { cn } from "@/lib/utils";
  * a real DOM node and a WebGL context, neither of which exists during the
  * server render, so this is imported at the point of use rather than at the
  * top of the module.
+ *
+ * The import above is `import type` for the same reason, and it is the only
+ * thing in this file that changed for performance — nothing about when or how
+ * the gradient appears was touched. A plain `import` here, even one whose
+ * only use is inside a type annotation, is a real module reference: it pulls
+ * @shadergradient/react, three and @react-three/fiber into the bundle of
+ * every page that shows a gradient, which is all of them, and defeats the two
+ * `dynamic()` calls below. `import type` is erased at compile time, so the
+ * canvas still mounts exactly when it did — it is just no longer downloaded
+ * before the page it sits on.
  */
 
 const Canvas = dynamic(

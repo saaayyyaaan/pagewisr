@@ -9,6 +9,7 @@ import { Reveal, RevealLines, part } from "@/components/ui/reveal";
 import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/ui/compare";
 import { AGENTS } from "@/components/ui/tool-marks";
+import { demoFontVars } from "@/lib/demo-fonts";
 import {
   CollectionBefore,
   CollectionAfter,
@@ -99,7 +100,12 @@ export function BeforeAfter() {
   const delta = f.score.after - f.score.before;
 
   return (
-    <section id="progress" className="bg-offwhite section-y">
+    /* The demo typefaces are scoped to this section — see
+       `src/lib/demo-fonts.ts` for why they are not in the root layout. */
+    <section
+      id="progress"
+      className={`bg-offwhite section-y ${demoFontVars}`}
+    >
       <div className="shell">
         <div className="grid gap-y-10 lg:grid-cols-12 lg:gap-x-10">
           <div className="lg:col-span-2">

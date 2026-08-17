@@ -18,8 +18,10 @@ const EASE = [0.22, 1, 0.36, 1] as const;
  * Sharing a report.
  *
  * Two separate decisions, kept separate on purpose: a link you hand to a
- * colleague is not the same as a leaderboard entry. The owner sees both
- * switches; everybody else sees only the button that opens the share dialog.
+ * colleague is not the same as a leaderboard entry. The public link publishes
+ * this whole review; the listing publishes the scores and stops there. Neither
+ * switch moves the other. The owner sees both; everybody else sees only the
+ * button that opens the share dialog.
  *
  * Nothing here decides what is public — the server does, from the scan's own
  * flags. This only asks it to change them.
@@ -75,8 +77,10 @@ export function ShareBar({
       return;
     }
 
-    /* Trust the server's answer rather than the click: listing a site also
-       makes the report public, and unsharing takes the listing with it. */
+    /* The stored flags, not the click: a listing can be refused because the
+       host already belongs to another account, and only the server knows. The
+       switch that was not touched comes back unchanged — they are independent
+       and neither one drags the other along. */
     setShared(Boolean(res.shared));
     setListed(Boolean(res.listed));
 
@@ -101,10 +105,13 @@ export function ShareBar({
         </p>
 
         {owner && (
+          /* Two switches, two different things published. The hints say which
+             is which, because "share" and "list" sound alike and only one of
+             them hands over the whole review. */
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Switch
               label="Public link"
-              hint="Anyone with the link can open it."
+              hint="Publishes this whole report — every finding and rewrite — to anyone with the link."
               on={shared}
               busy={busy === "shared"}
               invert={invert}
@@ -112,7 +119,7 @@ export function ShareBar({
             />
             <Switch
               label="Listed in the community"
-              hint="Free exposure in the ranking."
+              hint="Publishes the scores only, in the public ranking. The report stays private."
               on={listed}
               busy={busy === "listed"}
               invert={invert}
@@ -146,6 +153,8 @@ export function ShareBar({
           )}
         >
           This report is private. Turn on the public link to share it.
+          {listed &&
+            " Being listed puts your score on the ranking; it does not open the report."}
         </p>
       )}
 
@@ -271,10 +280,12 @@ function ShareDialog({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ duration: 0.35, ease: EASE }}
-            className="hair relative w-full max-w-[460px] overflow-hidden rounded-t-[16px] bg-white shadow-[0_24px_80px_-24px_rgba(10,10,12,0.45)] sm:rounded-[16px]"
+            /* A short phone in landscape would otherwise push the copy
+               controls off the bottom with no way to reach them. */
+            className="hair no-bar relative max-h-[92vh] w-full max-w-[460px] overflow-y-auto rounded-t-[16px] bg-white shadow-[0_24px_80px_-24px_rgba(10,10,12,0.45)] sm:rounded-[16px]"
           >
             {/* Who this is about, and what it says. */}
-            <div className="flex items-start gap-4 p-6 pb-5">
+            <div className="flex items-start gap-4 p-5 pb-4 sm:p-6 sm:pb-5">
               <div className="min-w-0 flex-1">
                 <p className="t-label text-ash">Share this report</p>
                 <p className="mt-2 truncate text-[15px] font-medium tracking-[-0.015em] text-ink">
@@ -300,10 +311,10 @@ function ShareDialog({
             <div className="rule-t" />
 
             {/* The platforms. */}
-            <div className="p-6 pb-5">
+            <div className="p-5 pb-4 sm:p-6 sm:pb-5">
               <p className="t-label text-ash">Post it</p>
 
-              <div className="mt-4 grid grid-cols-5 gap-2">
+              <div className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2">
                 {shareTargets(url, text).map((t) => {
                   const mark = BRAND_MARKS[t.key as BrandKey];
                   const Icon = mark.Icon;
@@ -324,7 +335,7 @@ function ShareDialog({
                       >
                         <Icon className="size-[18px] shrink-0" />
                       </span>
-                      <span className="text-[10.5px] leading-none text-graphite transition-colors duration-300 group-hover:text-ink">
+                      <span className="max-w-full truncate text-[10.5px] leading-none text-graphite transition-colors duration-300 group-hover:text-ink">
                         {t.label}
                       </span>
                     </a>
@@ -353,7 +364,7 @@ function ShareDialog({
             <div className="rule-t" />
 
             {/* The link itself, and the badge. */}
-            <div className="p-6 pt-5">
+            <div className="p-5 pt-4 sm:p-6 sm:pt-5">
               <p className="t-label text-ash">Or copy it</p>
 
               <div className="hair mt-3 flex items-center gap-2 rounded-[10px] bg-paper py-1.5 pr-1.5 pl-3">

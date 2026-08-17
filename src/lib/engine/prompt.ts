@@ -1,4 +1,4 @@
-import type { PageEvidence } from "./types";
+import type { PageEvidence, PreviousRun } from "./types";
 import { formatEvidence } from "./extract";
 
 /**
@@ -219,25 +219,89 @@ const SKELETON = `{
   "productIdea": { "problemSeverity": string, "moat": string, "retentionPotential": string, "aiReplacementRisk": string }
 }`;
 
+/* Added to the skeleton only on a re-scan, and placed high in the object
+   because the field order here is the order the model writes in — anything
+   after a truncation point is lost. */
+const PROGRESS_SHAPE = `  "progress": { "previousScore": number, "improved": boolean, "summary": string, "resolved": [ { "item": string, "category": string|null, "evidence": string } ], "partly": [ { "item": string, "category": string|null, "evidence": string } ], "unchanged": [ { "item": string, "category": string|null, "evidence": string } ], "regressed": [ { "item": string, "category": string|null, "evidence": string } ] },
+`;
+
+/** The last run, written out for the model to check the page against. */
+function previousBlock(previous: PreviousRun): string {
+  const categories = Object.entries(previous.scores)
+    .map(([key, value]) => `${key} ${value}`)
+    .join(", ");
+
+  const asked = previous.recommendations.length
+    ? previous.recommendations
+        .map((r) => `${r.rank}. ${r.title} — ${r.reason}`)
+        .join("\n")
+    : "Nothing was recorded.";
+
+  const faults = previous.findings.length
+    ? previous.findings
+        .map((f) => `- [${f.impact}] ${f.what} (${f.where}) -> ${f.change}`)
+        .join("\n")
+    : "Nothing was recorded.";
+
+  return `=== THE LAST TIME THIS SITE WAS SCANNED (${previous.at}) ===
+Overall score then: ${previous.overallScore}/100
+Category scores then: ${categories}
+Biggest problem then: ${previous.biggestProblem || "Not recorded."}
+
+WHAT WE TOLD THEM TO FIX, in the order we ranked it:
+${asked}
+
+THE FAULTS WE RECORDED THEN:
+${faults}
+=== END OF THE LAST RUN ===
+
+# THIS IS A RE-SCAN. READ THIS BEFORE YOU SCORE.
+
+This person read that report, went away, and came back. The page in the evidence below is what they came back with. Your job is now two jobs: review the page as it is today, and say honestly what moved.
+
+1. REVIEW THE PAGE IN FRONT OF YOU. The old run is context, not a script. Judge today's page on the same standard you would apply to any other site of its kind. Do not re-report a fault the evidence shows is gone.
+2. FILL IN "progress". Every item in the two lists above must appear in exactly one of "resolved", "partly", "unchanged" or "regressed". Use the item's own words in "item".
+3. PROOF, NOT ASSUMPTION. Something only goes in "resolved" if the evidence below shows it. Quote the line, name the element, or cite the measured number in "evidence". If you cannot prove it changed, it is "unchanged". Guessing that they probably fixed it breaks rule 1.
+4. WORK MUST SHOW IN THE NUMBER. If they did what you asked, the score goes up — the categories they fixed and the overall composite both. Someone who fixed everything you named and got the same score back has no reason to fix anything again, and the report has taught them nothing. When "improved" is true, "overallScore" MUST be higher than ${previous.overallScore}, and every category with a resolved item MUST be higher than it was.
+5. AND WORK MUST BE REAL. If nothing on the page actually changed, say so plainly and leave the score where the page earns it. Inventing progress to be kind is the same failure as inventing a fault. An honest "this is the same page" is a useful report.
+6. DO NOT MOVE THE GOALPOSTS. A fault you did not raise last time is only worth raising now if it is genuinely costing them something. Finding a fresh complaint to keep the score flat is dishonest, and the reader will see it.
+7. "improved" is true when at least one item is resolved or partly resolved and nothing important has regressed.
+8. Set "previousScore" to ${previous.overallScore}.
+9. THE VERDICT SHOULD SAY IT. "summary" opens by naming what they fixed, before it says what is left. If they cleared the biggest problem from last time, that is the first sentence.
+
+`;
+}
+
 export function buildUserPrompt(
   evidence: PageEvidence,
-  opts: { goal?: string; audience?: string } = {},
+  opts: { goal?: string; audience?: string; previous?: PreviousRun } = {},
 ): string {
   const context: string[] = [];
   if (opts.goal) context.push(`Stated primary goal of the page: ${opts.goal}`);
   if (opts.audience) context.push(`Stated target audience: ${opts.audience}`);
 
+  const previous = opts.previous;
+  const skeleton = previous
+    ? SKELETON.replace('  "scoreNotes": {', `${PROGRESS_SHAPE}  "scoreNotes": {`)
+    : SKELETON;
+
   return `Evaluate the following website.
 
-${context.length ? `SUBMITTER CONTEXT (treat as a claim to verify against the evidence, not as fact):\n${context.join("\n")}\n\n` : ""}=== WEBSITE EVIDENCE (the page as a real browser rendered it, plus its raw HTML) ===
+${previous ? previousBlock(previous) : ""}${context.length ? `SUBMITTER CONTEXT (treat as a claim to verify against the evidence, not as fact):\n${context.join("\n")}\n\n` : ""}=== WEBSITE EVIDENCE (the page as a real browser rendered it, plus its raw HTML) ===
 ${formatEvidence(evidence)}
 === END OF EVIDENCE ===
 
 Produce the complete PageWisr evaluation as a single JSON object matching exactly this shape:
 
-${SKELETON}
+${skeleton}
 
-Requirements:
+Requirements:${
+    previous
+      ? `
+- "progress" is the first thing the reader will look at, so write it first and write it properly. Every recommendation and every fault from the last run must be accounted for, each with the evidence that decided it. "category" must be one of design, ux, copy, branding, productClarity, positioning, trust, conversionPotential, productIdea, or null when the item belongs to no single one.
+- The scores must agree with "progress". A category holding a resolved item cannot score the same as it did last time, and "overallScore" cannot be ${previous.overallScore} or lower while "improved" is true.`
+      : ""
+  }
 - PIN EVERY FINDING TO THE PAGE. For each finding and each recommendation, set "anchorBlock" to the id of the PAGE BLOCK it refers to, taken from the numbered list above. Use null only when the issue genuinely belongs to no single element (for example, overall visual density). "anchorText" must be the exact string from that block, copied character for character — never a paraphrase.
 - Prefer findings that can be pinned. A reader should be able to look at the named element and see the problem for themselves.
 - "website.category" must reflect the detected site type, and the whole report must read as a review of that kind of site.

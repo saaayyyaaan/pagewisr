@@ -465,6 +465,57 @@ export type Recommendation = {
   anchorBlock?: number | null;
 };
 
+/* ------------------------------------------------------------------ *
+ * Re-scans. Only present when this account has scanned this host
+ * before, which makes the report a comparison as well as a review.
+ * ------------------------------------------------------------------ */
+
+/** The last run, handed to the model so it can see what has moved. */
+export type PreviousRun = {
+  /** When it ran, as a plain date. */
+  at: string;
+  overallScore: number;
+  scores: CategoryScores;
+  biggestProblem: string;
+  /** What we told them to fix, in the order we ranked it. */
+  recommendations: { rank: number; title: string; reason: string }[];
+  /** The faults we recorded, so each one can be checked off or not. */
+  findings: { what: string; where: string; change: string; impact: Impact }[];
+};
+
+/** One thing we asked for last time, and what happened to it. */
+export type ProgressItem = {
+  /** The recommendation or finding from the previous run, in its own words. */
+  item: string;
+  /** Which of the nine categories it belongs to, when it belongs to one. */
+  category: keyof CategoryScores | null;
+  /** What is on the page NOW that proves it. */
+  evidence: string;
+};
+
+/** What changed between the last run and this one. */
+export type ProgressReport = {
+  previousScore: number;
+  /** Fixed outright, proven by something visible on the page now. */
+  resolved: ProgressItem[];
+  /** Moved in the right direction, not finished. */
+  partly: ProgressItem[];
+  /** Still exactly as it was. */
+  unchanged: ProgressItem[];
+  /** Was fine last time and is not any more. */
+  regressed: ProgressItem[];
+  /** Whether the site is genuinely better than it was. */
+  improved: boolean;
+  /** Two or three sentences on what moved since the last run. */
+  summary: string;
+  /**
+   * True when the server raised the score to honour the work that was done,
+   * because the model had marked things fixed and then scored them flat.
+   * Recorded rather than done quietly.
+   */
+  adjusted?: boolean;
+};
+
 export type Evaluation = {
   website: {
     name: string;
@@ -611,6 +662,9 @@ export type Evaluation = {
   };
 
   overallScore: number;
+
+  /** Only on a re-scan: what moved since the last run of this site. */
+  progress?: ProgressReport | null;
 
   strengths: string[];
   weaknesses: string[];

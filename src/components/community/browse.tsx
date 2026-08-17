@@ -7,6 +7,7 @@ import { ArrowUpRight, Search, X } from "lucide-react";
 import { Reveal, RevealLines } from "@/components/ui/reveal";
 import { Label } from "@/components/ui/marks";
 import { ShaderBackdrop } from "@/components/ui/shader-backdrop";
+import { LoadingAnnounce, RowsSkeleton } from "@/components/ui/skeleton";
 import {
   CATEGORY_LABELS,
   COMMUNITY_TABS,
@@ -15,11 +16,28 @@ import {
   type CommunitySort,
 } from "@/lib/community-client";
 import { cn } from "@/lib/utils";
+import { WaitlistLink } from "@/components/waitlist/waitlist";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 const scoreTone = (score: number) =>
   score >= 75 ? "text-ink" : score >= 55 ? "text-graphite" : "text-orange";
+
+/**
+ * The best and worst of a site's nine categories.
+ *
+ * Derived from the numbers a listing already publishes rather than lifted out
+ * of the report, which stays private — so the comparison can say something
+ * useful about a site without saying anything its owner did not agree to.
+ */
+function extremes(entry: CommunityEntry) {
+  const rows = CATEGORY_LABELS.map(({ key, label }) => ({
+    label,
+    value: entry.scores?.[key] ?? 0,
+  }));
+  const sorted = [...rows].sort((x, y) => y.value - x.value);
+  return { best: sorted[0], worst: sorted[sorted.length - 1] };
+}
 
 /**
  * The community.
@@ -112,7 +130,11 @@ export function CommunityBrowse() {
 
       <div className="shell pt-8 pb-24 md:pt-10">
         {/* the four ways to read the list, and the search */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <Reveal
+          y={16}
+          duration={0.6}
+          className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"
+        >
           <div className="no-bar -mx-1 flex gap-1 overflow-x-auto px-1">
             {COMMUNITY_TABS.map((t) => (
               <button
@@ -163,9 +185,21 @@ export function CommunityBrowse() {
               </button>
             )}
           </label>
-        </div>
+        </Reveal>
 
-        {tab && <p className="t-meta mt-3 text-ash">{tab.blurb}</p>}
+        {/* Keyed on the sort so the line re-reads itself when a tab changes,
+            rather than swapping text under a cursor that never moved. */}
+        {tab && (
+          <motion.p
+            key={sort}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: EASE }}
+            className="t-meta mt-3 text-ash"
+          >
+            {tab.blurb}
+          </motion.p>
+        )}
 
         {/* the comparison, once two sites are picked */}
         <AnimatePresence initial={false}>
@@ -189,15 +223,10 @@ export function CommunityBrowse() {
         {/* the ranking */}
         <div className="mt-6">
           {loading ? (
-            <div className="space-y-2">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div
-                  key={i}
-                  className="hair h-[68px] animate-pulse rounded-[12px] bg-white/60"
-                  style={{ animationDelay: `${i * 60}ms` }}
-                />
-              ))}
-            </div>
+            <>
+              <LoadingAnnounce what="the ranking" />
+              <RowsSkeleton rows={6} />
+            </>
           ) : error ? (
             <p className="hair rounded-[12px] bg-white p-6 text-[13.5px] text-orange">
               {error}
@@ -291,6 +320,10 @@ function Row({
             aria-hidden
             width={20}
             height={20}
+            /* A hundred listings is a hundred requests to somebody else's
+               origin. Only the rows in view should pay for theirs. */
+            loading="lazy"
+            decoding="async"
             className="size-5 object-contain"
           />
         ) : (
@@ -299,8 +332,11 @@ function Row({
       </span>
 
       <span className="min-w-0 flex-1">
+        {/* The scorecard, not the report. A listing publishes the numbers;
+            whether the written review is readable is its owner's separate
+            decision, and the scorecard is where that link appears if it does. */}
         <Link
-          href={`/r/${entry.scanId}`}
+          href={`/s/${entry.host}`}
           className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-ink transition-colors hover:text-orange"
         >
           {entry.host}
@@ -385,8 +421,16 @@ function Compare({
   onClear: () => void;
 }) {
   return (
-    <div className="dark-zone panel relative mt-6 overflow-hidden rounded-[14px] bg-void p-5 text-white md:p-7">
-      <div className="flex items-start justify-between gap-4">
+    <div className="dark-zone panel relative mt-6 overflow-hidden rounded-[14px] bg-void p-4 text-white sm:p-5 md:p-7">
+      {/* The panel itself grows from zero height; everything inside fills in
+          behind it on a short throw so the table assembles rather than
+          appearing whole. */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: EASE, delay: 0.05 }}
+        className="flex items-start justify-between gap-4"
+      >
         <p className="t-label text-white/45">Side by side</p>
         <button
           type="button"
@@ -396,12 +440,18 @@ function Compare({
           Clear
           <X className="size-3.5" strokeWidth={2} />
         </button>
-      </div>
+      </motion.div>
 
       {/* the two headers, with the overall score each */}
       <div className="mt-5 grid grid-cols-2 gap-4">
-        {[a, b].map((e) => (
-          <div key={e.host} className="min-w-0">
+        {[a, b].map((e, i) => (
+          <motion.div
+            key={e.host}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: EASE, delay: 0.1 + i * 0.07 }}
+            className="min-w-0"
+          >
             <div className="flex items-center gap-2.5">
               {e.favicon && (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -411,11 +461,12 @@ function Compare({
                   aria-hidden
                   width={20}
                   height={20}
+                  decoding="async"
                   className="size-5 shrink-0 rounded-[5px] object-contain"
                 />
               )}
               <Link
-                href={`/r/${e.scanId}`}
+                href={`/s/${e.host}`}
                 className="truncate text-[13.5px] font-medium tracking-[-0.01em] text-white transition-colors hover:text-orange"
               >
                 {e.host}
@@ -426,20 +477,28 @@ function Compare({
               <span className="t-label ml-2 text-white/35">/ 100</span>
             </p>
             <p className="t-meta mt-2 truncate text-white/35">{e.category}</p>
-          </div>
+          </motion.div>
         ))}
       </div>
 
       {/* the nine categories, each as a pair of opposing bars so the winner
           of a row is visible without reading two numbers */}
       <dl className="mt-7 space-y-3">
-        {CATEGORY_LABELS.map(({ key, label }) => {
+        {CATEGORY_LABELS.map(({ key, label }, i) => {
           const av = a.scores?.[key] ?? 0;
           const bv = b.scores?.[key] ?? 0;
+          /* Rows arrive top to bottom, and each row's two bars run out from
+             the centre once that row has landed. */
+          const at = 0.2 + i * 0.04;
           return (
-            <div
+            <motion.div
               key={key}
-              className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-white/10 pt-3"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: EASE, delay: at }}
+              /* Three columns is too much for a phone, so the label takes a
+                 row of its own below sm and the two bars share the next. */
+              className="grid grid-cols-2 items-center gap-x-3 gap-y-2 border-t border-white/10 pt-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-y-0"
             >
               <div className="flex items-center justify-end gap-3">
                 <span
@@ -458,13 +517,13 @@ function Compare({
                     )}
                     initial={{ width: 0 }}
                     animate={{ width: `${av}%` }}
-                    transition={{ duration: 0.7, ease: EASE }}
+                    transition={{ duration: 0.7, ease: EASE, delay: at }}
                     style={{ marginLeft: "auto" }}
                   />
                 </span>
               </div>
 
-              <dt className="t-label w-[104px] shrink-0 text-center text-white/45">
+              <dt className="t-label order-first col-span-2 text-center text-white/45 sm:order-none sm:col-span-1 sm:w-[104px] sm:shrink-0">
                 {label}
               </dt>
 
@@ -477,7 +536,7 @@ function Compare({
                     )}
                     initial={{ width: 0 }}
                     animate={{ width: `${bv}%` }}
-                    transition={{ duration: 0.7, ease: EASE }}
+                    transition={{ duration: 0.7, ease: EASE, delay: at }}
                   />
                 </span>
                 <span
@@ -489,30 +548,43 @@ function Compare({
                   {bv}
                 </span>
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </dl>
 
-      {/* what each report actually concluded, in one line each */}
+      {/* Where each site is strong and where it is weak — read off the same
+          nine numbers above rather than quoted from the report. The reviews
+          themselves are private: listing a site publishes its scores, and
+          nothing here is allowed to say more than they do. */}
       <div className="mt-7 grid gap-4 border-t border-white/10 pt-5 md:grid-cols-2">
-        {[a, b].map((e) => (
-          <div key={e.host}>
-            <p className="t-label text-white/35">
-              {e.host} — biggest problem
-            </p>
-            <p className="mt-2 text-[12.5px] leading-[1.55] text-white/55">
-              {e.biggestProblem || "Nothing serious was flagged."}
-            </p>
-            <Link
-              href={`/r/${e.scanId}`}
-              className="mt-3 inline-flex items-center gap-1.5 text-[12px] text-white transition-colors hover:text-orange"
+        {[a, b].map((e, i) => {
+          const { best, worst } = extremes(e);
+          return (
+            <motion.div
+              key={e.host}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: EASE, delay: 0.6 + i * 0.07 }}
             >
-              Read the full report
-              <ArrowUpRight className="size-3.5" strokeWidth={1.9} />
-            </Link>
-          </div>
-        ))}
+              <p className="t-label text-white/35">{e.host}</p>
+              <p className="mt-2 text-[12.5px] leading-[1.55] text-white/55">
+                Strongest on{" "}
+                <span className="text-white">{best.label.toLowerCase()}</span> (
+                {best.value}), weakest on{" "}
+                <span className="text-white">{worst.label.toLowerCase()}</span> (
+                {worst.value}).
+              </p>
+              <Link
+                href={`/s/${e.host}`}
+                className="mt-3 inline-flex items-center gap-1.5 text-[12px] text-white transition-colors hover:text-orange"
+              >
+                See the scorecard
+                <ArrowUpRight className="size-3.5" strokeWidth={1.9} />
+              </Link>
+            </motion.div>
+          );
+        })}
       </div>
     </div>
   );
@@ -520,21 +592,44 @@ function Compare({
 
 function Empty({ searched }: { searched: boolean }) {
   return (
-    <div className="hair rounded-[14px] bg-white p-8 text-center md:p-14">
-      <p className="display text-[clamp(1.3rem,2.4vw,1.9rem)] text-ink">
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, ease: EASE }}
+      className="hair rounded-[14px] bg-white p-8 text-center md:p-14"
+    >
+      <motion.p
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: EASE, delay: 0.08 }}
+        className="display text-[clamp(1.3rem,2.4vw,1.9rem)] text-ink"
+      >
         {searched ? "Nothing matches that." : "Nobody is listed yet."}
-      </p>
-      <p className="mx-auto mt-4 max-w-md text-[13.5px] leading-[1.6] text-graphite">
+      </motion.p>
+      <motion.p
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: EASE, delay: 0.16 }}
+        className="mx-auto mt-4 max-w-md text-[13.5px] leading-[1.6] text-graphite"
+      >
         {searched
           ? "Try the host on its own — the search looks at the address, the name and the category."
           : "Run an analysis and tick “list my score in the community”. The first site here will be somebody's, and it may as well be yours."}
-      </p>
-      <Link
-        href="/analyze"
-        className="mt-8 inline-flex h-10 items-center gap-2 rounded-[8px] bg-orange px-5 text-[12.5px] font-medium text-white transition-colors duration-300 hover:bg-warm"
+      </motion.p>
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: EASE, delay: 0.24 }}
       >
-        Get your score
-      </Link>
-    </div>
+        <WaitlistLink
+          href="/analyze"
+          source="community-browse"
+          waitlistLabel="Join the waitlist"
+          className="mt-8 inline-flex h-10 items-center gap-2 rounded-[8px] bg-orange px-5 text-[12.5px] font-medium text-white transition-colors duration-300 hover:bg-warm"
+        >
+          Get your score
+        </WaitlistLink>
+      </motion.div>
+    </motion.div>
   );
 }

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth, googleConfigured, signIn } from "@/auth";
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
 import { ShaderBackdrop } from "@/components/ui/shader-backdrop";
 import { Label } from "@/components/ui/marks";
+import { Reveal, RevealLines } from "@/components/ui/reveal";
+import { waitlistActive } from "@/lib/waitlist/gate";
 
 export const metadata: Metadata = {
   title: "Sign in — PageWisr",
@@ -15,11 +16,18 @@ export const metadata: Metadata = {
 /* Depends on the session, so it is never prerendered. */
 export const dynamic = "force-dynamic";
 
+/* Closed while the waitlist is up. Signing in has nothing to do with getting
+   past the waitlist — the preview token decides that — so an account created
+   here would open nothing anyway, and the sign-in screen is the one page that
+   would make a closed product look open. */
+
 export default async function SignInPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
+  if (await waitlistActive()) redirect("/");
+
   const session = await auth();
   const { next } = await searchParams;
   const to = next && next.startsWith("/") ? next : "/dashboard";
@@ -28,50 +36,75 @@ export default async function SignInPage({
 
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
       <main className="min-h-screen bg-offwhite pt-[104px] pb-24 md:pt-[124px]">
         <div className="shell">
           <section className="dark-zone panel relative isolate overflow-hidden bg-void text-white">
             <ShaderBackdrop />
             <div className="relative flex min-h-[420px] flex-col items-center justify-center px-6 py-20 text-center md:py-28">
-              <Label invert>Your workspace</Label>
+              <Reveal y={12} duration={0.6}>
+                <Label invert>Your workspace</Label>
+              </Reveal>
 
+              {/* Masked lines on mount, the same entrance the landing page and
+                  every other hero on the site use. */}
               <h1 className="display mt-6 max-w-2xl text-[clamp(1.9rem,3.7vw,3.35rem)] text-white">
-                Keep every report, and watch the score move.
+                <RevealLines
+                  animateOnMount
+                  delay={0.15}
+                  stagger={0.09}
+                  lines={[
+                    <span key="1">Keep every report,</span>,
+                    <span key="2" className="text-white/40">
+                      and watch the score move.
+                    </span>,
+                  ]}
+                />
               </h1>
 
-              <p className="mt-5 max-w-md text-[14.5px] leading-[1.6] text-white/55">
-                Sign in to save your analyses, compare a page against its own
-                past, and see exactly what your changes were worth.
-              </p>
+              <Reveal y={16} delay={0.4} duration={0.7} className="mt-5">
+                <p className="mx-auto max-w-md text-[14.5px] leading-[1.6] text-white/55">
+                  Sign in to save your analyses, compare a page against its own
+                  past, and see exactly what your changes were worth.
+                </p>
+              </Reveal>
 
               {googleConfigured ? (
                 <>
                   {/* A server action, so there is no client-side auth code. */}
-                  <form
-                    action={async () => {
-                      "use server";
-                      await signIn("google", { redirectTo: to });
-                    }}
-                    className="mt-10"
-                  >
-                    <button
-                      type="submit"
-                      className="inline-flex h-11 items-center gap-3 rounded-[9px] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors duration-300 hover:bg-paper"
+                  <Reveal y={16} delay={0.55} duration={0.7}>
+                    <form
+                      action={async () => {
+                        "use server";
+                        await signIn("google", { redirectTo: to });
+                      }}
+                      className="mt-10"
                     >
-                      <GoogleMark />
-                      Continue with Google
-                    </button>
-                  </form>
+                      <button
+                        type="submit"
+                        className="inline-flex h-11 items-center gap-3 rounded-[9px] bg-white px-5 text-[13.5px] font-medium text-ink transition-colors duration-300 hover:bg-paper"
+                      >
+                        <GoogleMark />
+                        Continue with Google
+                      </button>
+                    </form>
+                  </Reveal>
 
-                  <p className="mt-6 text-[11.5px] text-white/35">
-                    We only ever read your name, email and profile picture.
-                  </p>
+                  <Reveal y={10} delay={0.7} duration={0.6}>
+                    <p className="mt-6 text-[11.5px] text-white/35">
+                      We only ever read your name, email and profile picture.
+                    </p>
+                  </Reveal>
                 </>
               ) : (
                 /* Say what is actually wrong, here, rather than sending the
                    visitor to Google to be told "Access blocked". */
-                <div className="hair-light mt-10 max-w-lg rounded-[12px] p-5 text-left">
+                <Reveal
+                  y={16}
+                  delay={0.5}
+                  duration={0.7}
+                  className="hair-light mt-10 max-w-lg rounded-[12px] p-5 text-left"
+                >
                   <p className="t-label text-orange">Sign-in is not set up yet</p>
                   <p className="mt-3 text-[13px] leading-[1.6] text-white/60">
                     <code className="text-white/80">AUTH_GOOGLE_ID</code> and{" "}
@@ -84,7 +117,7 @@ export default async function SignInPage({
                   <p className="t-meta mt-4 text-white/35">
                     Redirect URI to register: http://localhost:3000/api/auth/callback/google
                   </p>
-                </div>
+                </Reveal>
               )}
             </div>
           </section>

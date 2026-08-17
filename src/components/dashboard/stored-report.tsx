@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { ArrowLeft, RotateCcw } from "lucide-react";
+import { EASE } from "@/components/analyze/kit";
 import { Report } from "@/components/analyze/report";
 import { ShareBar } from "@/components/share/share-bar";
 import { EmptyState } from "@/components/dashboard/shell";
+import { ReportSkeleton } from "@/components/ui/skeleton";
 import { when } from "@/components/dashboard/bits";
 import { useScan } from "@/lib/scans-client";
 import type { PageEvidence } from "@/lib/engine/types";
@@ -19,13 +22,7 @@ export function StoredReport({ id }: { id: string }) {
   const { scan, loading } = useScan(id);
   const ready = !loading;
 
-  if (!ready) {
-    return (
-      <div className="shell-wide pt-[104px] pb-24 md:pt-[124px]">
-        <div className="hair h-64 animate-pulse rounded-[14px] bg-white/60" />
-      </div>
-    );
-  }
+  if (!ready) return <ReportSkeleton />;
 
   if (!scan) {
     return (
@@ -41,7 +38,12 @@ export function StoredReport({ id }: { id: string }) {
   return (
     <div className="shell-wide pt-[104px] pb-24 md:pt-[124px]">
       {/* where you are, and the way back */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: EASE }}
+        className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3"
+      >
         <Link
           href={`/dashboard/${encodeURIComponent(scan.host)}`}
           className="inline-flex h-9 items-center gap-2 rounded-[7px] border border-ink/12 px-3.5 text-[12.5px] font-medium text-ink transition-colors hover:border-ink/35 hover:bg-ink/[0.03]"
@@ -63,7 +65,7 @@ export function StoredReport({ id }: { id: string }) {
           <RotateCcw className="size-3.5" strokeWidth={2} />
           Scan again
         </Link>
-      </div>
+      </motion.div>
 
       {/* The owner's copy: both switches, and every way to pass it on. */}
       <ShareBar

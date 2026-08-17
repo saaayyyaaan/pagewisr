@@ -95,7 +95,9 @@ export function CodeBlock({
         )}
       </div>
 
-      <pre className="no-bar flex-1 overflow-hidden px-1 py-3 font-mono text-[11px] leading-[1.75] md:text-[12px]">
+      {/* Lines are pre-formatted, so on a narrow screen the long ones have to
+          be reachable by swiping rather than simply cut off. */}
+      <pre className="no-bar flex-1 overflow-x-auto overflow-y-hidden px-1 py-3 font-mono text-[11px] leading-[1.75] md:overflow-hidden md:text-[12px]">
         <code>
           {lines.map((line, i) => {
             const hit = marked.has(i + 1);

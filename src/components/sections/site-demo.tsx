@@ -32,30 +32,27 @@ export function AnnotatedShot({
   priority?: boolean;
 }) {
   const reduced = useReducedMotion();
-  const painted = phase !== "loading";
   const pinned = phase === "pinned";
 
   return (
     <div
       className={`relative aspect-[1100/739] overflow-hidden bg-paper ${rounded}`}
     >
-      <motion.div
-        animate={{
-          opacity: painted ? 1 : 0.16,
-          filter: painted ? "blur(0px)" : "blur(4px)",
-        }}
-        transition={{ duration: 0.6, ease: EASE }}
-        className="absolute inset-0"
-      >
-        <Image
-          src={src}
-          alt={alt}
-          fill
-          sizes={sizes}
-          className="object-cover object-top"
-          priority={priority}
-        />
-      </motion.div>
+      {/* The capture is at full strength from the first frame. The `loading`
+          phase used to fade it to 0.16 behind a blur, which let the panel's
+          own background through and read as a white sheet over the page —
+          the site looked broken rather than mid-analysis. The progression is
+          carried by the sweep and the pins instead, which sit *on* the
+          screenshot rather than hiding it. */}
+      <Image
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes}
+        className="object-cover object-top"
+        priority={priority}
+      />
+
 
       {pins.map((p, i) => (
         <motion.span

@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { MongoDBAdapter } from "@auth/mongodb-adapter";
-import { clientPromise } from "@/lib/db/mongo";
+import { mongo } from "@/lib/db/mongo";
 
 /**
  * Google is the only way in.
@@ -23,7 +23,12 @@ export const googleConfigured = Boolean(
 );
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  adapter: MongoDBAdapter(clientPromise, {
+  /* The function, not a resolved promise. The adapter holds whatever it is
+     given for the life of the process, and a promise that has already
+     rejected keeps rejecting — so handing it a promise meant one failed
+     connection at boot broke sign-in until the server was restarted. Calling
+     `mongo()` each time lets it pick up a reconnection. */
+  adapter: MongoDBAdapter(mongo, {
     databaseName: process.env.MONGODB_DB || "pagewisr",
   }),
   providers: [

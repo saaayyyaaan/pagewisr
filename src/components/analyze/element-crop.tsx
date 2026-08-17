@@ -93,6 +93,11 @@ export function ElementCrop({
         alt=""
         aria-hidden
         draggable={false}
+        /* A report draws dozens of these, every one of them the full-page
+           capture positioned to show a single element. Decoding them all up
+           front is the single heaviest thing on the page. */
+        loading="lazy"
+        decoding="async"
         className="absolute max-w-none select-none"
         style={{
           width: pct(page.width, box.w),

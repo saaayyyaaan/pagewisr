@@ -4,15 +4,17 @@ import {
   parseEvaluation,
   resolveAnchors,
 } from "@/lib/engine/gemini";
+import { applyProgress } from "@/lib/engine/progress";
 import { normalizeUrl } from "@/lib/engine/extract";
 import type { Evaluation, PageBlock, PageEvidence } from "@/lib/engine/types";
 import { currentUserId } from "@/auth";
-import { hostOf, insertScan } from "@/lib/db/scans";
+import { hostOf, insertScan, previousRun } from "@/lib/db/scans";
 import { putScreenshot } from "@/lib/r2";
 import { hasPro } from "@/lib/billing/service";
 import { releaseFreeScan, reserveFreeScan } from "@/lib/db/usage";
 import { publishEntry } from "@/lib/db/community";
 import { resolveFavicon } from "@/lib/engine/favicon";
+import { waitlistRefusal } from "@/lib/waitlist/gate";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -73,10 +75,12 @@ async function persist(
       url,
       at,
       favicon: options.favicon,
-      /* Listing a site makes its report public — the ranking links to it. */
-      shared: options.publish,
+      /* Listing publishes the scores and nothing else. The written report
+         starts private no matter what was ticked, and only the owner can
+         open it — from the share bar on the report itself. */
+      shared: false,
       listed: options.publish,
-      sharedAt: options.publish ? at : null,
+      sharedAt: null,
       overallScore: evaluation.overallScore ?? 0,
       scores: evaluation.scores,
       health: evidence.health ?? null,
@@ -92,10 +96,11 @@ async function persist(
       evidence: stored,
     });
 
-    /* The ranking is updated from the stored run, so what the community shows
-       is exactly what the shared report says. A listing that cannot be
-       written — somebody else already owns that host — never fails the
-       scan; the report itself is unaffected. */
+    /* The ranking is updated from the stored run, so the number the community
+       shows is exactly the number this scan produced. Scores only: no
+       verdict, no findings, nothing from the written report. A listing that
+       cannot be written — somebody else already owns that host — never fails
+       the scan; the report itself is unaffected. */
     if (options.publish) {
       try {
         await publishEntry({
@@ -107,10 +112,10 @@ async function persist(
           userId,
           overallScore: evaluation.overallScore ?? 0,
           scores: evaluation.scores,
-          summary: evaluation.verdict?.summary ?? "",
-          biggestProblem: evaluation.verdict?.biggestProblem ?? "",
           scanId,
           shotKey: screenshotKey,
+          /* A fresh report is private. The owner opens it if they want to. */
+          reportShared: false,
           at,
         });
       } catch (error) {
@@ -126,6 +131,13 @@ async function persist(
 }
 
 export async function POST(request: Request) {
+  /* First, before the body is even read. A scan costs a browser, a capture and
+     a model call, and while the waitlist is up nobody outside the owner is
+     spending any of that — no matter what the page they came from looked
+     like. */
+  const refused = await waitlistRefusal();
+  if (refused) return refused;
+
   let body: Body;
 
   try {
@@ -182,7 +194,28 @@ export async function POST(request: Request) {
      the same moment cannot both spend the same free scan. */
   let reserved = false;
   if (!pro) {
-    const claim = await reserveFreeScan(userId, hostOf(url));
+    /* If the allowance cannot be read, the scan does not run. Failing open
+       would hand out unlimited free scans the moment the database blinked,
+       and this is the only thing standing between the free plan and the
+       paid one. Failing closed with a sentence beats the bare 500 this used
+       to throw, which told the visitor nothing and looked like the analyzer
+       itself was broken. */
+    const claim = await reserveFreeScan(userId, hostOf(url)).catch((error) => {
+      console.error("[analyze] could not read the free allowance", error);
+      return null;
+    });
+
+    if (!claim) {
+      return NextResponse.json(
+        {
+          error:
+            "We could not check your plan just now. Give it a moment and try again.",
+          code: "unavailable",
+        },
+        { status: 503 },
+      );
+    }
+
     if (!claim.ok) {
       return NextResponse.json(
         {
@@ -244,6 +277,18 @@ export async function POST(request: Request) {
       const favicon = await resolveFavicon(url).catch(() => null);
       send({ type: "favicon", favicon });
 
+      /**
+       * The run before this one, if this account has scanned this site
+       * before. It makes the report a comparison: the model is shown every
+       * item it raised last time and has to say what happened to each, and
+       * work that actually got done has to show up in the score.
+       *
+       * Read here rather than in the browser, and keyed on the session's own
+       * user id, so the baseline a score is measured against is ours and not
+       * something a request could claim.
+       */
+      const previous = await previousRun(userId, hostOf(url)).catch(() => null);
+
       /* A reserved scan is only spent once a report actually exists. A
          capture that fell over gives the allowance back. */
       let delivered = false;
@@ -256,6 +301,7 @@ export async function POST(request: Request) {
         for await (const event of streamEvaluation(url, {
           goal: body.goal,
           audience: body.audience,
+          previous: previous ?? undefined,
         })) {
           if (event.type === "evidence") {
             evidence = event.evidence;
@@ -270,7 +316,16 @@ export async function POST(request: Request) {
           }
         }
 
-        const evaluation = resolveAnchors(parseEvaluation(raw), blocks);
+        const parsed = resolveAnchors(parseEvaluation(raw), blocks);
+
+        /* On a re-scan the model's "what changed" block is reconciled against
+           what we actually stored, and the score is raised where the page has
+           genuinely earned it. Only ever upwards, and only when the model
+           itself named what was fixed and cited the proof. */
+        const evaluation = previous
+          ? applyProgress(parsed, previous)
+          : parsed;
+
         send({ type: "result", evaluation });
         delivered = true;
 

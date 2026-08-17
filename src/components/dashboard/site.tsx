@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { ArrowRight, ExternalLink } from "lucide-react";
-import { Bar, Card, Zone, gradeOf, GRADE_WORD } from "@/components/analyze/kit";
+import { Bar, Card, EASE, Zone, gradeOf, GRADE_WORD } from "@/components/analyze/kit";
 import { DashboardShell, EmptyState } from "@/components/dashboard/shell";
 import { BeforeAfter, Delta, Metric, Trend, when } from "@/components/dashboard/bits";
+import { SiteHistorySkeleton } from "@/components/ui/skeleton";
 import { useScans } from "@/lib/scans-client";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +29,36 @@ const HEALTH = [
   { key: "content", label: "Content" },
 ] as const;
 
+/**
+ * A section's heading, arriving just ahead of the card it introduces.
+ *
+ * Mount-animated rather than scroll-triggered, for the same reason `Card` is:
+ * a history page is read top to bottom, and anything below the fold waiting
+ * on an observer makes a long page look empty.
+ */
+function SectionLabel({
+  children,
+  index = 0,
+}: {
+  children: React.ReactNode;
+  index?: number;
+}) {
+  return (
+    <motion.p
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.5,
+        delay: Math.min(index, 8) * 0.05,
+        ease: EASE,
+      }}
+      className="t-label mb-4 text-ink"
+    >
+      {children}
+    </motion.p>
+  );
+}
+
 export function SiteHistory({ host }: { host: string }) {
   const { scans: all, sites, loading } = useScans();
   const ready = !loading;
@@ -37,7 +69,7 @@ export function SiteHistory({ host }: { host: string }) {
   if (!ready) {
     return (
       <DashboardShell sites={[]} title={host}>
-        <div className="hair h-64 animate-pulse rounded-[14px] bg-white/60" />
+        <SiteHistorySkeleton />
       </DashboardShell>
     );
   }
@@ -144,10 +176,10 @@ export function SiteHistory({ host }: { host: string }) {
 
       {/* category by category, first run against latest */}
       <section className="mb-3">
-        <p className="t-label mb-4 text-ink">
+        <SectionLabel index={1}>
           {multiple ? "What moved, category by category" : "Category scores"}
-        </p>
-        <Card panel hover={false}>
+        </SectionLabel>
+        <Card panel hover={false} index={1}>
           <ul>
             {SCORE_LABELS.map(({ key, label }) => {
               const now = latest.scores?.[key] ?? 0;
@@ -182,8 +214,8 @@ export function SiteHistory({ host }: { host: string }) {
       {/* the measured half */}
       {latest.health && (
         <section className="mb-3">
-          <p className="t-label mb-4 text-ink">Measured</p>
-          <Card panel hover={false}>
+          <SectionLabel index={2}>Measured</SectionLabel>
+          <Card panel hover={false} index={2}>
             <Zone last>
               <dl className="grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
                 {HEALTH.map(({ key, label }) => {
@@ -213,8 +245,8 @@ export function SiteHistory({ host }: { host: string }) {
       )}
 
       <section>
-        <p className="t-label mb-4 text-ink">Every scan</p>
-        <Card panel hover={false}>
+        <SectionLabel index={3}>Every scan</SectionLabel>
+        <Card panel hover={false} index={3}>
           <ul>
             {[...scans].reverse().map((s, i, arr) => {
               const prev = arr[i + 1];

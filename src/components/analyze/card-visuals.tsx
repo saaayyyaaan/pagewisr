@@ -138,7 +138,12 @@ export function PageVisual() {
       {/* the close-up that appears beside each finding */}
       <motion.div
         className="w-[38%] shrink-0 rounded-[5px] bg-offwhite/80 p-1.5 ring-1"
-        animate={{ borderColor: "transparent", boxShadow: ["0 0 0 0 rgba(255,90,37,0)", "0 0 0 1px rgba(255,90,37,0.5)", "0 0 0 1px rgba(255,90,37,0.5)", "0 0 0 0 rgba(255,90,37,0)"] }}
+        /* The ring here is a box-shadow, not a border — this element has no
+           border width at all — so the `borderColor: "transparent"` that used
+           to sit alongside was drawing nothing and only produced a console
+           warning: the computed start value is `rgb(17,17,17)` and Motion
+           cannot interpolate a colour to the keyword `transparent`. */
+        animate={{ boxShadow: ["0 0 0 0 rgba(255,90,37,0)", "0 0 0 1px rgba(255,90,37,0.5)", "0 0 0 1px rgba(255,90,37,0.5)", "0 0 0 0 rgba(255,90,37,0)"] }}
         transition={loop(3.8)}
         style={{ boxShadow: "0 0 0 1px rgba(8,8,8,0.06)" }}
       >

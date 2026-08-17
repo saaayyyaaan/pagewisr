@@ -1,5 +1,4 @@
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
 
 import { Hero } from "@/components/sections/hero";
@@ -14,6 +13,7 @@ import { Pricing } from "@/components/sections/pricing";
 import { Faq } from "@/components/sections/faq";
 import { Cta } from "@/components/sections/cta";
 import { SHOW_BEFORE_AFTER, SHOW_PRICING, SHOW_REVIEWS } from "@/lib/flags";
+import { waitlistActive } from "@/lib/waitlist/gate";
 
 /**
  * The landing page, in the order someone actually decides in:
@@ -35,10 +35,17 @@ import { SHOW_BEFORE_AFTER, SHOW_PRICING, SHOW_REVIEWS } from "@/lib/flags";
  * People and Insights restated the value proposition without adding a claim.
  * Every one of them sat between a visitor and the input box.
  */
-export default function Home() {
+export default async function Home() {
+  /* No price while nobody can buy. A table with two plans and a checkout
+     button asks a visitor to decide something they are not being offered yet,
+     and it dates badly — the number can change before launch without anyone
+     having been quoted it. Left out of the render entirely rather than hidden
+     with a class, so the section is not in the page for a stranger to read. */
+  const waitlist = await waitlistActive();
+
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
       <main>
         <Hero />
         <Problem />
@@ -46,7 +53,7 @@ export default function Home() {
         <HowItWorks />
         <Implementation />
         {SHOW_BEFORE_AFTER && <BeforeAfter />}
-        {SHOW_PRICING && <Pricing />}
+        {SHOW_PRICING && !waitlist && <Pricing />}
         <Community />
         {SHOW_REVIEWS && <Reviews />}
         <Faq />

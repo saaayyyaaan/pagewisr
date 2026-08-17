@@ -12,6 +12,14 @@ import type { CategoryScores } from "@/lib/engine/types";
  *
  * Nothing lands here without the owner asking for it — see the consent
  * checkbox on the analyze form and `listed` on the scan.
+ *
+ * WHAT THIS COLLECTION IS ALLOWED TO HOLD: the numbers, and enough to say
+ * whose numbers they are. No verdict, no summary, no findings, no
+ * recommendations. Being listed publishes a score, not a review — the review
+ * is a separate decision the owner makes separately, and it lives on the scan
+ * behind `shared`. The rule is enforced by the shape of this document rather
+ * than by a filter somewhere downstream, because a filter is a thing someone
+ * can forget to apply and a missing field is not.
  */
 
 export type CommunityDoc = {
@@ -26,12 +34,18 @@ export type CommunityDoc = {
 
   overallScore: number;
   scores: CategoryScores;
-  summary: string;
-  biggestProblem: string;
 
-  /** The public report this row points at. */
+  /**
+   * The scan these numbers came from, and its capture.
+   *
+   * The id is here so the scorecard can offer the full report when — and only
+   * when — the owner has separately made that report public. `reportShared`
+   * is that answer, mirrored here so the ranking never has to open a scan to
+   * know whether it may link to one.
+   */
   scanId: string;
   shotKey: string | null;
+  reportShared: boolean;
 
   at: Date;
   firstAt: Date;
@@ -40,7 +54,10 @@ export type CommunityDoc = {
 };
 
 /** What the browser gets. Dates cross JSON as strings. */
-export type CommunityEntry = Omit<CommunityDoc, "_id" | "at" | "firstAt"> & {
+export type CommunityEntry = Omit<
+  CommunityDoc,
+  "_id" | "at" | "firstAt" | "userId"
+> & {
   host: string;
   at: string;
   firstAt: string;
@@ -61,15 +78,30 @@ async function ensureIndexes() {
     c.createIndex({ firstAt: -1 }),
     c.createIndex({ at: -1 }),
     c.createIndex({ userId: 1 }),
+    /* The screenshot proxy asks whether a key belongs to a listed site. */
+    c.createIndex({ shotKey: 1 }),
   ]);
   indexed = true;
 }
 
+/* The account id never leaves the server: it identifies a person, and the
+   ranking is about websites.
+
+   `summary` and `biggestProblem` are named here only because rows written
+   before listing and sharing were separated still carry them. They are not on
+   the type and they are not published; naming them is what keeps a spread
+   from carrying them out. `publishEntry` removes them for good on the next
+   scan of that site. */
 const view = (d: CommunityDoc): CommunityEntry => {
-  const { _id, at, firstAt, ...rest } = d;
+  const { _id, at, firstAt, userId, summary, biggestProblem, ...rest } =
+    d as CommunityDoc & { summary?: string; biggestProblem?: string };
+  void userId;
+  void summary;
+  void biggestProblem;
   return {
     ...rest,
     host: _id,
+    reportShared: d.reportShared ?? false,
     at: at.toISOString(),
     firstAt: firstAt.toISOString(),
     delta: d.overallScore - d.firstScore,
@@ -93,10 +125,10 @@ export async function publishEntry(input: {
   userId: string;
   overallScore: number;
   scores: CategoryScores;
-  summary: string;
-  biggestProblem: string;
   scanId: string;
   shotKey: string | null;
+  /** Whether the owner also made the full report public. Usually false. */
+  reportShared: boolean;
   at: Date;
 }): Promise<"listed" | "updated" | "owned-by-someone-else"> {
   await ensureIndexes();
@@ -115,6 +147,10 @@ export async function publishEntry(input: {
       $set: { ...rest, at },
       $setOnInsert: { firstAt: at, firstScore: input.overallScore },
       $inc: { runs: 1 },
+      /* Rows written before listing and sharing were separated carried a line
+         of the report with them. They are no longer written and no longer
+         read; this clears them off whatever is left. */
+      $unset: { summary: "", biggestProblem: "" },
     },
     { upsert: true },
   );
@@ -127,6 +163,35 @@ export async function unpublishEntry(host: string, userId: string) {
   const c = await collection();
   const res = await c.deleteOne({ _id: host, userId });
   return res.deletedCount === 1;
+}
+
+/**
+ * Mirrors the report's own public/private switch onto the listing.
+ *
+ * A listing shows scores whatever happens. This is only about whether the
+ * scorecard is allowed to offer a way through to the written report, so
+ * turning the report private takes the link away without touching the entry.
+ */
+export async function setEntryReportShared(
+  host: string,
+  userId: string,
+  scanId: string,
+  reportShared: boolean,
+) {
+  const c = await collection();
+  await c.updateOne(
+    /* Only for the run the listing actually points at: turning an older,
+       unlisted report public says nothing about this row. */
+    { _id: host, userId, scanId },
+    { $set: { reportShared } },
+  );
+}
+
+/** Whether a capture belongs to a site somebody chose to list. */
+export async function isListedShotKey(key: string) {
+  const c = await collection();
+  const doc = await c.findOne({ shotKey: key }, { projection: { _id: 1 } });
+  return Boolean(doc);
 }
 
 export async function getEntry(host: string) {

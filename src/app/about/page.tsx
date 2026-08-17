@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Mail } from "lucide-react";
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
 import { PageHero } from "@/components/layout/page-shell";
 import { XMark } from "@/components/share/brand-icons";
 import { Label } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
 import { site, tagline } from "@/lib/data";
+import { WaitlistLink } from "@/components/waitlist/waitlist";
 
 export const metadata: Metadata = {
   title: "About",
@@ -43,28 +43,33 @@ const principles = [
 export default function AboutPage() {
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
 
       <main className="min-h-screen bg-offwhite">
         <PageHero
           label="About"
-          title="Built by one person who got tired of “looks nice”."
+          title={[
+            <span key="1">Built by one person</span>,
+            <span key="2" className="text-white/40 italic">
+              who got tired of “looks nice”.
+            </span>,
+          ]}
           lead="PageWisr exists because that sentence is the most useless feedback a website can get — and until now, the only alternative was paying an agency four figures to say something more useful."
         />
 
         {/* Who is actually behind this. */}
         <section className="shell pt-14 pb-4 md:pt-20">
           <Reveal>
-            <div className="hair grid gap-8 rounded-[16px] bg-white p-7 md:grid-cols-12 md:items-center md:p-10">
-              <div className="md:col-span-4 lg:col-span-3">
+            <div className="hair flex flex-col items-start gap-8 rounded-[16px] bg-white p-7 sm:flex-row sm:items-start md:gap-10 md:p-10">
+              <div className="shrink-0">
                 {/* The initial sits underneath rather than beside: if the photo
                     has not been dropped into /public yet, or a slow connection
                     never gets it, the card still reads as a portrait plate
                     instead of a broken-image icon. */}
-                <div className="hair relative aspect-square w-full max-w-[220px] overflow-hidden rounded-[14px] bg-ink">
+                <div className="hair relative size-[110px] shrink-0 overflow-hidden rounded-[14px] bg-ink md:size-[130px]">
                   <span
                     aria-hidden
-                    className="display absolute inset-0 grid place-items-center text-[64px] text-white/25"
+                    className="display absolute inset-0 grid place-items-center text-[42px] text-white/25"
                   >
                     {site.founder.name.charAt(0)}
                   </span>
@@ -72,23 +77,25 @@ export default function AboutPage() {
                   <img
                     src={site.founder.avatar}
                     alt={site.founder.name}
-                    width={480}
-                    height={480}
+                    width={260}
+                    height={260}
+                    loading="lazy"
+                    decoding="async"
                     className="relative size-full object-cover"
                   />
                 </div>
               </div>
 
-              <div className="md:col-span-8 lg:col-span-8 lg:col-start-5">
+              <div className="min-w-0 flex-1">
                 <Label>The whole team</Label>
-                <p className="display mt-5 text-[clamp(1.5rem,2.4vw,2.1rem)] text-ink">
+                <p className="display mt-4 text-[clamp(1.5rem,2.4vw,2.1rem)] text-ink">
                   {site.founder.name}
                 </p>
-                <p className="mt-2 text-[13.5px] text-ash">
+                <p className="mt-1 text-[13.5px] text-ash">
                   {site.founder.role}, PageWisr
                 </p>
 
-                <p className="measure mt-5 text-[14px] leading-[1.65] text-graphite">
+                <p className="measure mt-4 text-[14px] leading-[1.65] text-graphite">
                   I design and write every part of this — the scoring, the
                   reports, the copy on this page and the emails you get back
                   when something breaks. If PageWisr says something wrong about
@@ -96,7 +103,7 @@ export default function AboutPage() {
                   reach him in two clicks.
                 </p>
 
-                <div className="mt-7 flex flex-wrap items-center gap-2.5">
+                <div className="mt-6 flex flex-wrap items-center gap-2.5">
                   <a
                     href={site.founder.x}
                     target="_blank"
@@ -210,8 +217,10 @@ export default function AboutPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
+              <WaitlistLink
                 href="/analyze"
+                source="about"
+                waitlistLabel="Join the waitlist"
                 className="group inline-flex h-10 items-center gap-2 rounded-[8px] bg-orange px-5 text-[12.5px] font-medium text-white transition-colors duration-300 hover:bg-warm"
               >
                 Scan my site free
@@ -219,7 +228,7 @@ export default function AboutPage() {
                   className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
                   strokeWidth={2}
                 />
-              </Link>
+              </WaitlistLink>
               <Link
                 href="/contact"
                 className="inline-flex h-10 items-center rounded-[8px] border border-white/20 px-5 text-[12.5px] font-medium text-white transition-colors duration-300 hover:border-white/45 hover:bg-white/[0.06]"

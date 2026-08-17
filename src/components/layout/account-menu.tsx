@@ -67,6 +67,9 @@ export function AccountMenu({
           <img
             src={image}
             alt=""
+            width={32}
+            height={32}
+            decoding="async"
             className="size-full object-cover"
             referrerPolicy="no-referrer"
           />
@@ -94,6 +97,9 @@ export function AccountMenu({
                 <img
                   src={image}
                   alt=""
+                  width={36}
+                  height={36}
+                  decoding="async"
                   className="size-9 shrink-0 rounded-[8px] object-cover"
                   referrerPolicy="no-referrer"
                 />

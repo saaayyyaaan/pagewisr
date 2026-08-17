@@ -27,6 +27,7 @@ export function Logo({
       height={32}
       className={cn("inline-block shrink-0 object-contain", className)}
       loading="eager"
+      decoding="async"
     />
   );
 }

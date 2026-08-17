@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentUserId } from "@/auth";
 import { isPublicShotKey } from "@/lib/db/scans";
+import { isListedShotKey } from "@/lib/db/community";
 import { getObject } from "@/lib/r2";
 
 export const runtime = "nodejs";
@@ -8,11 +9,14 @@ export const runtime = "nodejs";
 /**
  * Serves a screenshot out of the private R2 bucket.
  *
- * Two ways in, and no others. Keys are prefixed with the owner's user id, so
+ * Three ways in, and no others. Keys are prefixed with the owner's user id, so
  * checking that prefix is enough to stop one account reading another's
- * captures. Everyone else gets in only when the key belongs to a report its
- * owner chose to share — the database is asked, so revoking the share closes
- * the image with it. No signed URLs to expire, no public bucket to leave open.
+ * captures. Everyone else gets in only when the owner published something the
+ * capture belongs to: a report they shared, or a site they listed — a listing
+ * shows the site as it was scored, and a picture of a public page gives away
+ * nothing the address does not. Both are read from the database, so revoking
+ * either closes the image with it. No signed URLs to expire, no public bucket
+ * to leave open.
  */
 export async function GET(
   _request: Request,
@@ -23,7 +27,10 @@ export async function GET(
 
   const userId = await currentUserId().catch(() => null);
   const owned = Boolean(userId) && key.startsWith(`${userId}/`);
-  const isPublic = owned ? false : await isPublicShotKey(key).catch(() => false);
+  const isPublic = owned
+    ? false
+    : (await isPublicShotKey(key).catch(() => false)) ||
+      (await isListedShotKey(key).catch(() => false));
 
   if (!owned && !isPublic) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });

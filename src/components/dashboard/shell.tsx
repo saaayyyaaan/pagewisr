@@ -58,9 +58,12 @@ export function DashboardShell({
           aria-label="Dashboard"
           className={cn(
             "hair h-fit self-start rounded-[14px] bg-white/60 p-2.5 lg:sticky lg:top-[110px]",
+            /* Below lg the index is a block stacked above the content, so a
+               full-height one would push the page itself off the screen. */
+            "[--dash-nav-max:300px] lg:[--dash-nav-max:calc(100vh-110px-var(--edge)-16px)]",
             overflows ? "no-bar overscroll-contain overflow-y-auto" : "overflow-hidden",
           )}
-          style={{ maxHeight: "calc(100vh - 110px - var(--edge) - 16px)" }}
+          style={{ maxHeight: "var(--dash-nav-max)" }}
         >
           <div className="space-y-6">
             <div>
@@ -177,13 +180,21 @@ function NavRow({
   );
 }
 
-/** Nothing here yet, with the one action that changes that. */
+/**
+ * Nothing here yet, with the one action that changes that.
+ *
+ * That action is usually a scan — but not always. An expired session needs
+ * signing in first, and sending someone to the analyze form instead would only
+ * turn them away there, so callers can supply their own.
+ */
 export function EmptyState({
   title,
   body,
+  action,
 }: {
   title: string;
   body: string;
+  action?: React.ReactNode;
 }) {
   return (
     <div className="hair relative overflow-hidden rounded-[14px] bg-white p-8 text-center md:p-14">
@@ -197,16 +208,18 @@ export function EmptyState({
         <p className="mx-auto mt-4 max-w-md text-[13.5px] leading-[1.6] text-graphite">
           {body}
         </p>
-        <Link
-          href="/analyze"
-          className="group mt-8 inline-flex h-10 items-center gap-2 rounded-[8px] bg-orange px-5 text-[12.5px] font-medium text-white transition-colors duration-300 hover:bg-warm"
-        >
-          Analyze a page
-          <ArrowRight
-            className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
-            strokeWidth={2}
-          />
-        </Link>
+        {action ?? (
+          <Link
+            href="/analyze"
+            className="group mt-8 inline-flex h-10 items-center gap-2 rounded-[8px] bg-orange px-5 text-[12.5px] font-medium text-white transition-colors duration-300 hover:bg-warm"
+          >
+            Analyze a page
+            <ArrowRight
+              className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
+              strokeWidth={2}
+            />
+          </Link>
+        )}
       </div>
     </div>
   );

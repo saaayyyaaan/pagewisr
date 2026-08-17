@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
-import { PageHero, DocSection, DocList } from "@/components/layout/page-shell";
+import {
+  PageHero,
+  DocSection,
+  DocList,
+  Reveal,
+} from "@/components/layout/page-shell";
 import { site } from "@/lib/data";
 
 export const metadata: Metadata = {
@@ -15,12 +19,17 @@ export const metadata: Metadata = {
 export default function RefundsPage() {
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
 
       <main className="min-h-screen bg-offwhite">
         <PageHero
           label={`Last updated ${site.updated}`}
-          title="No refunds — and here is why, before you pay."
+          title={[
+            <span key="1">No refunds — and here is why,</span>,
+            <span key="2" className="text-white/40 italic">
+              before you pay.
+            </span>,
+          ]}
           lead="Every scan spends real AI compute the second you press analyze, and that money is gone whether you liked the report or not. So we say it plainly here rather than in a paragraph you find afterwards."
         />
 
@@ -140,7 +149,7 @@ export default function RefundsPage() {
               </p>
             </DocSection>
 
-            <div className="rule-t mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 pt-8">
+            <Reveal className="rule-t mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 pt-8">
               <p className="text-[13.5px] text-graphite">
                 A billing question, or something that looks wrong?
               </p>
@@ -151,12 +160,18 @@ export default function RefundsPage() {
                 Email {site.email}
               </a>
               <Link
+                href="/terms"
+                className="link-underline text-[13px] text-graphite transition-colors hover:text-ink"
+              >
+                Terms of service
+              </Link>
+              <Link
                 href="/privacy"
                 className="link-underline text-[13px] text-graphite transition-colors hover:text-ink"
               >
                 Privacy policy
               </Link>
-            </div>
+            </Reveal>
           </div>
         </div>
       </main>

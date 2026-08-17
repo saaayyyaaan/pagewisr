@@ -2,9 +2,15 @@ import Link from "next/link";
 import { ShaderBackdrop } from "@/components/ui/shader-backdrop";
 import { Logo } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
-import { footerColumns, site, tagline, taglineSub } from "@/lib/data";
+import { footerColumnsFor, site, tagline, taglineSub } from "@/lib/data";
+import { waitlistActive } from "@/lib/waitlist/gate";
 
-export function Footer() {
+export async function Footer() {
+  /* Behind the waitlist the Product column keeps the pitch — how it works, the
+     ranking, the price — and drops the two links that lead somewhere the
+     visitor is not allowed to be. */
+  const columns = footerColumnsFor(await waitlistActive());
+
   /* Full bleed to the bottom of the window: the gutter the layout adds would
      otherwise leave a pale band under the darkest part of the page. */
   return (
@@ -28,7 +34,7 @@ export function Footer() {
             </p>
           </div>
 
-          {footerColumns.map((col) => (
+          {columns.map((col) => (
             <nav key={col.title} className="lg:col-span-2">
               <h3 className="t-label text-white/35">{col.title}</h3>
               <ul className="mt-5 space-y-2.5">

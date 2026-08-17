@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { isGatedHref, useWaitlist } from "@/components/waitlist/waitlist";
 
 type Variant = "orange" | "white" | "ink" | "outline" | "outline-light";
 
@@ -30,6 +33,7 @@ export function Button({
   size = "md",
   className,
   icon = "arrow",
+  waitlistLabel = "Join the waitlist",
   ...rest
 }: {
   href: string;
@@ -38,14 +42,16 @@ export function Button({
   size?: keyof typeof sizes;
   className?: string;
   icon?: "arrow" | "up-right" | "none";
+  /** What this button says instead, while the door is shut. */
+  waitlistLabel?: string;
 } & Omit<ComponentProps<typeof Link>, "href" | "children" | "className">) {
-  return (
-    <Link
-      href={href}
-      className={cn(base, sizes[size], variants[variant], className)}
-      {...rest}
-    >
-      {children}
+  const waitlist = useWaitlist();
+  const held = waitlist.active && isGatedHref(href);
+
+  const styles = cn(base, sizes[size], variants[variant], className);
+
+  const decoration = (
+    <>
       {icon === "arrow" && (
         <ArrowRight
           className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
@@ -58,6 +64,28 @@ export function Button({
           strokeWidth={1.7}
         />
       )}
+    </>
+  );
+
+  /* Same size, same colour, same place on the page — it asks for an email
+     instead of opening a product that is not there yet. */
+  if (held) {
+    return (
+      <button
+        type="button"
+        onClick={() => waitlist.open(href)}
+        className={styles}
+      >
+        {waitlistLabel}
+        {decoration}
+      </button>
+    );
+  }
+
+  return (
+    <Link href={href} className={styles} {...rest}>
+      {children}
+      {decoration}
     </Link>
   );
 }

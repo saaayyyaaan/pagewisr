@@ -10,14 +10,36 @@ import {
 } from "framer-motion";
 import { Menu, X } from "lucide-react";
 import { LogoPlate } from "@/components/ui/marks";
-import { navLinks } from "@/lib/data";
+import { useAuthDialog } from "@/components/auth/auth-dialog";
+import { useWaitlist } from "@/components/waitlist/waitlist";
+import { navLinksFor } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-/** Floating dark pill, centred at the top, visible on every surface. */
-export function Nav({ account }: { account?: React.ReactNode }) {
+/**
+ * Floating dark pill, centred at the top, visible on every surface.
+ *
+ * `signedIn` is read on the server and handed in — see `SiteNav` — because the
+ * links are not the same for everyone. Somebody without an account has no
+ * dashboard to open, and a nav item that only ever lands on a sign-in page is
+ * a dead end with a name on it.
+ */
+export function Nav({
+  account,
+  signedIn = false,
+  waitlist = false,
+}: {
+  account?: React.ReactNode;
+  signedIn?: boolean;
+  /** Handed down from the server half rather than read here, so the bar and
+      the page it sits on can never disagree about whether the door is shut. */
+  waitlist?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [lifted, setLifted] = useState(false);
   const { scrollY } = useScroll();
+  const auth = useAuthDialog();
+  const wait = useWaitlist();
+  const links = navLinksFor(signedIn, waitlist);
 
   useMotionValueEvent(scrollY, "change", (v) => setLifted(v > 40));
 
@@ -60,7 +82,7 @@ export function Nav({ account }: { account?: React.ReactNode }) {
           </Link>
 
           <ul className="hidden shrink-0 items-center gap-[18px] lg:flex">
-            {navLinks.map((l) => (
+            {links.map((l) => (
               <li key={l.label}>
                 <Link
                   href={l.href}
@@ -75,14 +97,23 @@ export function Nav({ account }: { account?: React.ReactNode }) {
           <div className="flex shrink-0 items-center gap-2">
             {/* Rendered on the server and handed in, so the nav stays a client
                 component without shipping any auth state to the browser. */}
-            {account ?? (
-              <Link
-                href="/analyze"
-                className="hidden h-[32px] items-center rounded-[7px] bg-white px-3.5 text-[11.5px] font-medium tracking-[-0.01em] text-ink transition-colors duration-300 hover:bg-paper sm:inline-flex"
-              >
-                Get Started
-              </Link>
-            )}
+            {account ??
+              (waitlist ? (
+                <button
+                  type="button"
+                  onClick={() => wait.open("nav")}
+                  className="hidden h-[32px] items-center rounded-[7px] bg-white px-3.5 text-[11.5px] font-medium tracking-[-0.01em] text-ink transition-colors duration-300 hover:bg-paper sm:inline-flex"
+                >
+                  Join waitlist
+                </button>
+              ) : (
+                <Link
+                  href="/analyze"
+                  className="hidden h-[32px] items-center rounded-[7px] bg-white px-3.5 text-[11.5px] font-medium tracking-[-0.01em] text-ink transition-colors duration-300 hover:bg-paper sm:inline-flex"
+                >
+                  Get Started
+                </Link>
+              ))}
 
             <button
               type="button"
@@ -119,7 +150,7 @@ export function Nav({ account }: { account?: React.ReactNode }) {
               }}
               className="pad-x flex h-full flex-col justify-center gap-1"
             >
-              {navLinks.map((l) => (
+              {links.map((l) => (
                 <motion.li
                   key={l.label}
                   variants={{
@@ -136,20 +167,60 @@ export function Nav({ account }: { account?: React.ReactNode }) {
                   </Link>
                 </motion.li>
               ))}
+              {/* The white pill's account button is desktop-only, so this is
+                  the only way in on a phone. A scan needs an account, so the
+                  signed-out version says so rather than sending someone to a
+                  form that will turn them away. */}
               <motion.li
                 variants={{
                   hidden: { opacity: 0, y: 18 },
                   show: { opacity: 1, y: 0 },
                 }}
-                className="mt-8"
+                className="mt-8 flex flex-wrap items-center gap-2.5"
               >
-                <Link
-                  href="/analyze"
-                  onClick={() => setOpen(false)}
-                  className="inline-flex h-10 items-center rounded-[8px] bg-orange px-5 text-[13px] font-medium text-white"
-                >
-                  Analyze My Website
-                </Link>
+                {waitlist ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      wait.open("nav-mobile");
+                    }}
+                    className="inline-flex h-10 items-center rounded-[8px] bg-orange px-5 text-[13px] font-medium text-white"
+                  >
+                    Join the waitlist
+                  </button>
+                ) : signedIn ? (
+                  <Link
+                    href="/analyze"
+                    onClick={() => setOpen(false)}
+                    className="inline-flex h-10 items-center rounded-[8px] bg-orange px-5 text-[13px] font-medium text-white"
+                  >
+                    Analyze My Website
+                  </Link>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        auth.open({ next: "/analyze" });
+                      }}
+                      className="inline-flex h-10 items-center rounded-[8px] bg-orange px-5 text-[13px] font-medium text-white"
+                    >
+                      Sign in
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        auth.open({ intent: "signup", next: "/analyze" });
+                      }}
+                      className="inline-flex h-10 items-center rounded-[8px] border border-white/20 px-5 text-[13px] font-medium text-white"
+                    >
+                      Create an account
+                    </button>
+                  </>
+                )}
               </motion.li>
             </motion.ul>
           </motion.div>

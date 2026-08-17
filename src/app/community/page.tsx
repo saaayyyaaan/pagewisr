@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { Nav } from "@/components/layout/nav";
-import { Account } from "@/components/layout/account";
+import { SiteNav } from "@/components/layout/site-nav";
 import { Footer } from "@/components/layout/footer";
 import { CommunityBrowse } from "@/components/community/browse";
 
@@ -13,7 +12,7 @@ export const metadata: Metadata = {
 export default function CommunityPage() {
   return (
     <>
-      <Nav account={<Account />} />
+      <SiteNav />
       <main className="min-h-screen bg-offwhite">
         <CommunityBrowse />
       </main>

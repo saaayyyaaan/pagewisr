@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -14,7 +13,9 @@ import {
   X,
 } from "lucide-react";
 import { EASE } from "@/components/analyze/kit";
+import { useAuthDialog } from "@/components/auth/auth-dialog";
 import { DashboardShell } from "@/components/dashboard/shell";
+import { SubscriptionSkeleton } from "@/components/ui/skeleton";
 import {
   beginCheckout,
   cancelSubscription,
@@ -48,6 +49,7 @@ export function SubscriptionManager() {
   const { sites } = useScans();
   const { subscription, loading, signedOut, error, reload, apply } =
     useSubscription();
+  const auth = useAuthDialog();
 
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -172,7 +174,7 @@ export function SubscriptionManager() {
   if (loading) {
     return (
       <DashboardShell sites={sites} title="Subscription">
-        <div className="hair h-64 animate-pulse rounded-[14px] bg-white/60" />
+        <SubscriptionSkeleton />
       </DashboardShell>
     );
   }
@@ -185,12 +187,20 @@ export function SubscriptionManager() {
           <p className="mt-3 text-[13.5px] leading-[1.6] text-graphite">
             Sign in again to manage your plan.
           </p>
-          <Link
-            href="/signin?next=/dashboard/subscription"
+          {/* Over the page, not away from it — this comes straight back to the
+              plan someone was in the middle of managing. */}
+          <button
+            type="button"
+            onClick={() =>
+              auth.open({
+                next: "/dashboard/subscription",
+                reason: "Your plan is tied to your account, so this page needs you signed in to show it.",
+              })
+            }
             className="mt-6 inline-flex h-10 items-center gap-2 rounded-[8px] bg-ink px-5 text-[12.5px] font-medium text-white transition-colors hover:bg-void"
           >
             Sign in
-          </Link>
+          </button>
         </Panel>
       </DashboardShell>
     );
@@ -314,8 +324,14 @@ export function SubscriptionManager() {
             pro ? "border-white/12" : "border-ink/8",
           )}
         >
-          {(pro ? PRO_FEATURES : FREE_FEATURES).map((f) => (
-            <li key={f} className="flex items-start gap-3">
+          {(pro ? PRO_FEATURES : FREE_FEATURES).map((f, i) => (
+            <motion.li
+              key={f}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: EASE, delay: 0.2 + i * 0.06 }}
+              className="flex items-start gap-3"
+            >
               <Check
                 className={cn(
                   "mt-[3px] size-3.5 shrink-0",
@@ -331,13 +347,18 @@ export function SubscriptionManager() {
               >
                 {f}
               </span>
-            </li>
+            </motion.li>
           ))}
         </ul>
 
         {/* ---- what you can do about it ---- */}
         {pro && (
-          <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-white/12 pt-7">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: EASE, delay: 0.45 }}
+            className="mt-8 flex flex-wrap items-center gap-2 border-t border-white/12 pt-7"
+          >
             <Action
               onClick={() => switchTo(other)}
               busy={busy === `switch:${other}`}
@@ -400,14 +421,14 @@ export function SubscriptionManager() {
                 Cancel subscription
               </Action>
             )}
-          </div>
+          </motion.div>
         )}
       </Panel>
 
       {/* ---- the free allowance, spelled out ---- */}
       {!pro && s && (
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Panel small>
+          <Panel small delay={0.1}>
             <span className="t-label text-ash">Scans used</span>
             <p className="display mt-3 text-[28px] text-ink">
               {s.freeScansUsed}
@@ -419,7 +440,7 @@ export function SubscriptionManager() {
                 : "Your free scan is still available."}
             </p>
           </Panel>
-          <Panel small>
+          <Panel small delay={0.17}>
             <span className="t-label text-ash">Website</span>
             <p className="display mt-3 truncate text-[22px] text-ink">
               {s.freeSite ?? "—"}
@@ -436,8 +457,8 @@ export function SubscriptionManager() {
       {/* ---- upgrading ---- */}
       {!pro && (
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          {(["monthly", "yearly"] as const).map((key) => (
-            <Panel key={key} small>
+          {(["monthly", "yearly"] as const).map((key, i) => (
+            <Panel key={key} small delay={0.24 + i * 0.07}>
               <div className="flex items-center justify-between gap-4">
                 <span className="t-label text-ash">{PLANS[key].label}</span>
                 {key === "yearly" && (
@@ -470,11 +491,16 @@ export function SubscriptionManager() {
         </div>
       )}
 
-      <p className="mt-4 flex items-start gap-2.5 px-1 text-[12px] leading-[1.5] text-ash">
+      <motion.p
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: EASE, delay: 0.42 }}
+        className="mt-4 flex items-start gap-2.5 px-1 text-[12px] leading-[1.5] text-ash"
+      >
         <ShieldCheck className="mt-[2px] size-3.5 shrink-0" strokeWidth={1.8} />
         Payments, invoices and cards are handled by Dodo Payments. PageWisr
         never sees your card details.
-      </p>
+      </motion.p>
     </DashboardShell>
   );
 }
@@ -485,16 +511,19 @@ function Panel({
   children,
   dark = false,
   small = false,
+  delay = 0,
 }: {
   children: React.ReactNode;
   dark?: boolean;
   small?: boolean;
+  /** Panels on this page arrive in reading order rather than all at once. */
+  delay?: number;
 }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: EASE }}
+      transition={{ duration: 0.55, ease: EASE, delay }}
       className={cn(
         "rounded-[14px]",
         small ? "p-5 md:p-6" : "p-6 md:p-8",

@@ -6,6 +6,7 @@ import type {
   Evaluation,
   HealthScores,
   PageEvidence,
+  PreviousRun,
 } from "@/lib/engine/types";
 
 /**
@@ -42,12 +43,21 @@ export type ScanDoc = {
   favicon?: string | null;
 
   /**
-   * Sharing, which the visitor chooses rather than inherits.
+   * Two switches, and neither one implies the other.
    *
-   * `shared` opens the report at /r/<id> to anyone with the link. `listed`
-   * additionally puts the site in the public community ranking. They are
-   * separate on purpose: a link you hand to a colleague is not the same as a
-   * leaderboard entry.
+   * `shared` opens the WRITTEN REPORT at /r/<id> to anyone holding the link:
+   * the verdict, every finding, the rewrites, the CRO teardown. That is the
+   * thing somebody paid for, and it stays private until they say otherwise.
+   *
+   * `listed` puts the site in the public ranking, which carries the SCORES
+   * ONLY — the overall number, the nine categories, the icon and the address.
+   * A stranger reading the leaderboard learns how the site scored, not what
+   * is wrong with it.
+   *
+   * They used to be chained together, which meant taking free exposure also
+   * published the whole teardown. Keeping them apart is the point: a link you
+   * hand to a colleague is not a leaderboard entry, and a leaderboard entry is
+   * not a licence to read the report.
    */
   shared?: boolean;
   listed?: boolean;
@@ -143,6 +153,61 @@ export async function listScansForHost(userId: string, host: string) {
   return docs.map(summarise);
 }
 
+/**
+ * The last run this account did on this host, shaped for the next one.
+ *
+ * A re-scan is not a fresh review: the person is coming back to see whether
+ * the work they did moved the number. So the run before it is read here and
+ * handed to the model, which has to account for every item it raised last
+ * time rather than start from a blank page.
+ *
+ * Only the fields the comparison needs are pulled back. The evidence and the
+ * screenshots stay where they are — this runs before every re-scan and a full
+ * document is several megabytes.
+ */
+export async function previousRun(
+  userId: string,
+  host: string,
+): Promise<PreviousRun | null> {
+  await ensureIndexes();
+  const c = await collection();
+
+  const doc = await c.findOne(
+    { userId, host },
+    {
+      sort: { at: -1 },
+      projection: {
+        at: 1,
+        overallScore: 1,
+        scores: 1,
+        "evaluation.verdict.biggestProblem": 1,
+        "evaluation.recommendations": 1,
+        "evaluation.findings": 1,
+      },
+    },
+  );
+
+  if (!doc || !doc.scores) return null;
+
+  return {
+    at: new Date(doc.at).toISOString().slice(0, 10),
+    overallScore: doc.overallScore ?? 0,
+    scores: doc.scores,
+    biggestProblem: doc.evaluation?.verdict?.biggestProblem ?? "",
+    /* Enough to hold the model to its word without burying today's evidence
+       under last month's report. */
+    recommendations: (doc.evaluation?.recommendations ?? [])
+      .slice(0, 8)
+      .map((r) => ({ rank: r.rank, title: r.title, reason: r.reason })),
+    findings: (doc.evaluation?.findings ?? []).slice(0, 12).map((f) => ({
+      what: f.what,
+      where: f.where,
+      change: f.change,
+      impact: f.impact,
+    })),
+  };
+}
+
 /** The full document, including the payload needed to render the report. */
 export async function getScan(userId: string, id: string) {
   if (!ObjectId.isValid(id)) return null;
@@ -179,23 +244,23 @@ export async function setScanShared(
   if (!ObjectId.isValid(id)) return null;
   const c = await collection();
 
+  /* Only the report's own visibility. A listing is scores, and scores are not
+     what this switch is about, so it leaves `listed` alone. */
   const res = await c.findOneAndUpdate(
     { _id: new ObjectId(id), userId },
-    {
-      $set: {
-        shared,
-        sharedAt: shared ? new Date() : null,
-        /* A report that is not shared cannot be listed either: the community
-           entry links straight to it. */
-        ...(shared ? {} : { listed: false }),
-      },
-    },
+    { $set: { shared, sharedAt: shared ? new Date() : null } },
     { returnDocument: "after", projection: { evaluation: 0, evidence: 0 } },
   );
   return res ? summarise(res as ScanDoc) : null;
 }
 
-/** Marks the run that a community entry points at. */
+/**
+ * Marks the run that a community entry points at.
+ *
+ * Listing does not touch `shared`. The ranking publishes the numbers; the
+ * written report is a separate decision, and taking free exposure must never
+ * quietly hand out the teardown as well.
+ */
 export async function setScanListed(
   userId: string,
   id: string,
@@ -206,8 +271,7 @@ export async function setScanListed(
 
   const res = await c.findOneAndUpdate(
     { _id: new ObjectId(id), userId },
-    /* Listing implies a public report — the ranking links to it. */
-    { $set: listed ? { listed: true, shared: true, sharedAt: new Date() } : { listed: false } },
+    { $set: { listed } },
     { returnDocument: "after", projection: { evaluation: 0, evidence: 0 } },
   );
   return res ? summarise(res as ScanDoc) : null;

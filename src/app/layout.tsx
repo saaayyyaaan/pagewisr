@@ -1,12 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Inter_Tight,
-  Geist_Mono,
-  Plus_Jakarta_Sans,
-  Playfair_Display,
-  Space_Grotesk,
-  Sora,
-} from "next/font/google";
+import { Inter_Tight, Geist_Mono } from "next/font/google";
+import { AuthProvider } from "@/components/auth/auth-dialog";
+import { WaitlistProvider } from "@/components/waitlist/waitlist";
+import { waitlistActive } from "@/lib/waitlist/gate";
 import "./globals.css";
 
 const interTight = Inter_Tight({
@@ -25,40 +21,10 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
-/* --------------------------------------------------------------------------
-   Typefaces for the mock sites in the before/after demo.
-
-   Four faces because four brands. The whole point of that section is that the
-   pages inside the frame belong to somebody else — a dental practice, a pottery
-   shop, a newsletter, a running app — and nothing breaks that illusion faster
-   than four different companies all set in the same typeface as the page
-   around them. All four are variable, so it is one woff2 each.
---------------------------------------------------------------------------- */
-
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-demo-clinic",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const playfair = Playfair_Display({
-  variable: "--font-demo-shop",
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-  display: "swap",
-});
-
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-demo-editorial",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const sora = Sora({
-  variable: "--font-demo-app",
-  subsets: ["latin"],
-  display: "swap",
-});
+/* The typefaces for the mock sites in the before/after demo used to be
+   declared here too. They now live in `src/lib/demo-fonts.ts` and are applied
+   by the one section that renders them: next/font preloads a face on the
+   routes where it is called, and calling it here counted as every route. */
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://pagewisr.com"),
@@ -96,14 +62,38 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/**
+ * Resolved once, here, for every page.
+ *
+ * It has to be the root layout: the waitlist changes what a button does on the
+ * landing page, in the nav, in the footer and on the pricing section, and a
+ * flag read separately in each of those is a flag that will eventually
+ * disagree with itself. It costs one cookie read and — at most once every ten
+ * seconds across the whole process — one small query.
+ */
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const waitlist = await waitlistActive();
+
   return (
     <html
       lang="en"
-      className={`${interTight.variable} ${geistMono.variable} ${jakarta.variable} ${playfair.variable} ${spaceGrotesk.variable} ${sora.variable}`}
+      /* `html { scroll-behavior: smooth }` in globals.css applies to route
+         transitions too, so a link to another page animates the scroll back to
+         the top instead of just being at the top. This tells Next the smooth
+         scroll is deliberate and to suppress it during navigation. */
+      data-scroll-behavior="smooth"
+      className={`${interTight.variable} ${geistMono.variable}`}
     >
       <body>
-        <div className="page">{children}</div>
+        {/* Signing in is a dialog, not a destination, so the thing that opens
+            it has to sit above every page rather than inside one. */}
+        <AuthProvider>
+          {/* Inside AuthProvider so a CTA can fall back to signing in the
+              moment the waitlist comes down, without anything remounting. */}
+          <WaitlistProvider active={waitlist}>
+            <div className="page">{children}</div>
+          </WaitlistProvider>
+        </AuthProvider>
       </body>
     </html>
   );

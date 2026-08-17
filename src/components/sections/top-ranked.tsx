@@ -1,0 +1,161 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+import { EASE } from "@/components/ui/reveal";
+import type { CommunityEntry } from "@/lib/community-client";
+import { cn } from "@/lib/utils";
+
+/**
+ * The top ten of the public ranking, on the landing page.
+ *
+ * Ten is the whole point: enough to see that this is a real leaderboard with
+ * real sites on it, few enough that the answer to "where would I land" is one
+ * glance rather than a page of scrolling. Everything beyond it is one click
+ * away at /community, which is where the tabs, the search and the compare
+ * tool live.
+ *
+ * Fetched in the browser rather than rendered on the server, so the landing
+ * page stays static and a slow database never delays the hero. When nothing
+ * is listed yet the whole block removes itself — an empty leaderboard on a
+ * landing page argues against the product.
+ */
+export function TopRanked() {
+  const [entries, setEntries] = useState<CommunityEntry[] | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const res = await fetch("/api/community?sort=top&limit=10", {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error("no ranking");
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        setEntries((data.entries ?? []).slice(0, 10));
+      } catch {
+        /* The landing page does not owe anyone an error message about a
+           leaderboard. If it cannot be read, it is simply not shown. */
+        if (!controller.signal.aborted) setEntries([]);
+      }
+    })();
+
+    return () => controller.abort();
+  }, []);
+
+  if (!entries || entries.length === 0) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.7, ease: EASE }}
+      className="shell mt-16 md:mt-24"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-white/10 pb-5">
+        <div>
+          <p className="t-label flex items-center gap-2.5 text-white/45">
+            <span className="inline-block h-px w-5 bg-white/25" />
+            Top ranked
+          </p>
+          <p className="mt-3 text-[15px] leading-[1.55] text-white/55">
+            The ten highest-scoring sites listed right now.
+          </p>
+        </div>
+
+        <Link
+          href="/community"
+          className="group inline-flex items-center gap-2 text-[13px] tracking-[-0.01em] text-white transition-colors hover:text-orange"
+        >
+          <span className="link-underline">See the full ranking</span>
+          <ArrowRight
+            className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
+            strokeWidth={1.7}
+          />
+        </Link>
+      </div>
+
+      <ol className="mt-2">
+        {entries.map((e, i) => (
+          <motion.li
+            key={e.host}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: EASE, delay: Math.min(i, 8) * 0.05 }}
+          >
+            <Link
+              href={`/s/${e.host}`}
+              className="group flex items-center gap-3 border-b border-white/[0.07] py-3.5 transition-colors duration-300 hover:bg-white/[0.03] sm:gap-4"
+            >
+              <span className="display w-5 shrink-0 text-[14px] leading-none text-white/30 tabular-nums transition-colors duration-300 group-hover:text-white/60">
+                {i + 1}
+              </span>
+
+              {/* The site's own mark, resolved before its analysis ran. */}
+              <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[7px] border border-white/10 bg-white/[0.06]">
+                {e.favicon ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={e.favicon}
+                    alt=""
+                    aria-hidden
+                    width={18}
+                    height={18}
+                    loading="lazy"
+                    decoding="async"
+                    className="size-[18px] object-contain"
+                  />
+                ) : (
+                  <span className="t-label text-white/40">
+                    {e.host.slice(0, 1)}
+                  </span>
+                )}
+              </span>
+
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-white">
+                  {e.host}
+                </span>
+                <span className="t-meta mt-0.5 block truncate text-white/35">
+                  {e.category}
+                </span>
+              </span>
+
+              {/* Movement since the first public run. Hidden on a phone, where
+                  the row only has room for the thing people came for. */}
+              {e.delta > 0 && (
+                <span className="t-meta hidden shrink-0 rounded-[5px] bg-white/[0.07] px-1.5 py-1 text-white/55 sm:block">
+                  +{e.delta} since first scan
+                </span>
+              )}
+
+              <span className="flex shrink-0 items-baseline gap-1.5">
+                <span
+                  className={cn(
+                    "display text-[20px] leading-none tabular-nums",
+                    e.overallScore >= 75 ? "text-white" : "text-white/70",
+                  )}
+                >
+                  {e.overallScore}
+                </span>
+                <span className="t-label text-white/30">/ 100</span>
+              </span>
+            </Link>
+          </motion.li>
+        ))}
+      </ol>
+
+      <p className="mt-5 text-[13px] leading-[1.55] text-white/40">
+        Ten of{" "}
+        <Link href="/community" className="link-underline text-white/70">
+          every listed site
+        </Link>
+        . Run a scan, tick the box, and yours goes on the same board.
+      </p>
+    </motion.div>
+  );
+}

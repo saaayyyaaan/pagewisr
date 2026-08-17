@@ -4,7 +4,14 @@
 
 import { SHOW_PRICING } from "@/lib/flags";
 
-type NavLink = { label: string; href: string };
+type NavLink = {
+  label: string;
+  href: string;
+  /** Only worth showing to someone who has an account to open. */
+  authed?: boolean;
+  /** Part of the product rather than the pitch — hidden behind the waitlist. */
+  gated?: boolean;
+};
 
 /* ------------------------------------------------------------------ */
 /* The site itself                                                     */
@@ -48,17 +55,32 @@ export const taglineSub =
 /* Written out in full and filtered once, so the pricing entry keeps its place
    in the order for whenever it comes back. */
 const allNavLinks: NavLink[] = [
-  { label: "Analyze", href: "/analyze" },
-  { label: "Dashboard", href: "/dashboard" },
+  { label: "Analyze", href: "/analyze", gated: true },
+  /* Signed out it goes straight to the sign-in page, so it is a dead end
+     dressed as a destination. Signed-out visitors get "Sign in" instead. */
+  { label: "Dashboard", href: "/dashboard", authed: true, gated: true },
   { label: "How it works", href: "/#audit" },
   /* The real ranking, not the teaser section on the landing page. */
   { label: "Community", href: "/community" },
-  { label: "Pricing", href: "/#pricing" },
+  /* Gated with the rest: the section it scrolls to is not rendered while the
+     waitlist is up, so the link would land on nothing. */
+  { label: "Pricing", href: "/#pricing", gated: true },
 ];
 
 export const navLinks: NavLink[] = allNavLinks.filter(
   (l) => SHOW_PRICING || l.href !== "/#pricing",
 );
+
+/**
+ * The nav as this visitor should see it.
+ *
+ * Behind the waitlist the product links come out entirely rather than being
+ * turned into prompts. A bar offering Analyze and Dashboard to somebody who
+ * has neither is a menu of things they cannot have; what is left — how it
+ * works, and the ranking — is the case for waiting.
+ */
+export const navLinksFor = (signedIn: boolean, waitlist = false): NavLink[] =>
+  navLinks.filter((l) => (waitlist ? !l.gated : signedIn || !l.authed));
 
 export const heroChecks = [
   "Free to run",
@@ -370,15 +392,15 @@ export const faqs = [
   },
   {
     q: "Is PageWisr free?",
-    a: "The free tier gives you a full PageWisr score, core SEO checks and your main issues. Detailed audits, unlimited re-analysis, version comparison and implementation guides are paid.",
+    a: "Free is the whole report, not a preview of one — every category scored, every issue named, the fixes written out, and the implementation prompts that go with them. One website, one scan, no card. What Pro adds is the second scan and the hundredth: unlimited websites, re-run it whenever you ship, and every run kept side by side. $9.99 a month or $99.99 a year.",
   },
   {
     q: "Can I re-analyze after making changes?",
-    a: "Yes, and it is the point. Re-submitting produces a score delta per category, including regressions — if a change made something worse, PageWisr says so.",
+    a: "Yes, and it is the point — it is also what Pro is for. Re-submitting produces a score delta per category, including regressions: if a change made something worse, PageWisr says so. The free plan is a single scan, so it gives you the snapshot to work from rather than the loop.",
   },
   {
     q: "Can I compare two versions?",
-    a: "Version comparison puts two submissions side by side, shows the movement per category, and lists which specific changes account for the difference.",
+    a: "Version comparison puts two runs of the same site side by side, shows the movement per category, and lists which specific changes account for the difference. It takes two runs to compare, so it comes with Pro — the free plan stops after the first.",
   },
   {
     q: "Can my audit stay private?",
@@ -415,18 +437,28 @@ export const faqs = [
  * footer can open it in a new tab. There is no `#` placeholder: a link that
  * does nothing costs more trust than a column with fewer entries.
  */
+type FooterLink = {
+  label: string;
+  href: string;
+  external?: boolean;
+  /** Part of the product rather than the pitch — hidden behind the waitlist. */
+  gated?: boolean;
+};
+
 export const footerColumns: {
   title: string;
-  links: { label: string; href: string; external?: boolean }[];
+  links: FooterLink[];
 }[] = [
   {
     title: "Product",
     links: [
-      { label: "Analyze", href: "/analyze" },
+      { label: "Analyze", href: "/analyze", gated: true },
       { label: "How it works", href: "/#audit" },
       { label: "Community", href: "/community" },
-      { label: "Dashboard", href: "/dashboard" },
-      ...(SHOW_PRICING ? [{ label: "Pricing", href: "/#pricing" }] : []),
+      { label: "Dashboard", href: "/dashboard", gated: true },
+      ...(SHOW_PRICING
+        ? [{ label: "Pricing", href: "/#pricing", gated: true }]
+        : []),
     ],
   },
   {
@@ -443,6 +475,7 @@ export const footerColumns: {
       { label: "About", href: "/about" },
       { label: "Contact", href: "/contact" },
       { label: "Privacy", href: "/privacy" },
+      { label: "Terms", href: "/terms" },
       { label: "Refunds", href: "/refunds" },
     ],
   },
@@ -454,3 +487,16 @@ export const footerColumns: {
     ],
   },
 ];
+
+/**
+ * The footer as this visitor should see it.
+ *
+ * A column that loses every one of its links loses itself too — an empty
+ * "Product" heading is worse than no heading.
+ */
+export const footerColumnsFor = (waitlist: boolean) =>
+  waitlist
+    ? footerColumns
+        .map((c) => ({ ...c, links: c.links.filter((l) => !l.gated) }))
+        .filter((c) => c.links.length > 0)
+    : footerColumns;

@@ -237,7 +237,7 @@ export function CollectionBefore() {
       ink={b.ink}
       font={SHOP.basicFont}
     >
-      <div className="flex flex-1 flex-col gap-3 px-9 py-7">
+      <div className="flex flex-1 flex-col gap-3 px-5 sm:px-9 py-7">
         <div
           className="flex items-baseline justify-between pb-2.5"
           style={{ borderBottom: `1px solid ${b.line}` }}
@@ -312,7 +312,7 @@ export function CollectionAfter() {
       font={t.font}
     >
       <div
-        className="flex items-center justify-between px-10 py-5"
+        className="flex items-center justify-between px-5 sm:px-10 py-5"
         style={{ borderBottom: `1px solid ${t.line}` }}
       >
         <span className="text-[14px] tracking-[0.26em]">KILN &amp; CO</span>
@@ -324,7 +324,7 @@ export function CollectionAfter() {
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col px-10 pt-7 pb-5">
+      <div className="flex flex-1 flex-col px-5 sm:px-10 pt-7 pb-5">
         <Eyebrow accent={t.accent} soft={t.soft}>
           Ceramics
         </Eyebrow>
@@ -414,7 +414,7 @@ export function CollectionAfter() {
       </div>
 
       <div
-        className="flex items-center justify-between px-10 py-3.5 text-[11px]"
+        className="flex items-center justify-between px-5 sm:px-10 py-3.5 text-[11px]"
         style={{ fontFamily: MONO, borderTop: `1px solid ${t.line}`, color: t.soft }}
       >
         <span>132 pieces, 6 shapes — every one thrown by hand</span>
@@ -438,7 +438,7 @@ export function NewsletterBefore() {
       ink={b.ink}
       font={PAPER.basicFont}
     >
-      <div className="flex flex-1 flex-col gap-3.5 px-9 py-7">
+      <div className="flex flex-1 flex-col gap-3.5 px-5 sm:px-9 py-7">
         <div
           className="flex items-baseline justify-between pb-2.5"
           style={{ borderBottom: `1px solid ${b.line}` }}
@@ -519,7 +519,7 @@ export function NewsletterAfter() {
   return (
     <DemoBrowserFrame path="themargin.co" bg={t.bg} ink={t.ink} font={t.font}>
       <div
-        className="flex items-center justify-between px-10 py-5"
+        className="flex items-center justify-between px-5 sm:px-10 py-5"
         style={{ borderBottom: `1px solid ${t.line}` }}
       >
         <span className="flex items-center gap-2.5">
@@ -536,7 +536,7 @@ export function NewsletterAfter() {
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col justify-center gap-7 px-10 py-8">
+      <div className="flex flex-1 flex-col justify-center gap-7 px-5 sm:px-10 py-8">
         <div className="space-y-5">
           <Eyebrow accent={t.accent} soft={t.soft}>
             The design brief
@@ -585,7 +585,7 @@ export function NewsletterAfter() {
       </div>
 
       <div
-        className="flex items-center justify-between px-10 py-3.5 text-[11px]"
+        className="flex items-center justify-between px-5 sm:px-10 py-3.5 text-[11px]"
         style={{ borderTop: `1px solid ${t.line}`, color: t.soft }}
       >
         <span>Latest — #47, Why a pricing page needs a price</span>
@@ -609,7 +609,7 @@ export function AppBefore() {
       ink={b.ink}
       font={APP.basicFont}
     >
-      <div className="flex flex-1 flex-col gap-3.5 px-9 py-7">
+      <div className="flex flex-1 flex-col gap-3.5 px-5 sm:px-9 py-7">
         <div
           className="flex items-baseline justify-between pb-2.5"
           style={{ borderBottom: `1px solid ${b.line}` }}
@@ -659,7 +659,7 @@ export function AppBefore() {
             </Flag>
           </div>
 
-          <Flag n={2} className="w-[186px] shrink-0 p-1.5">
+          <Flag n={2} className="w-[120px] shrink-0 p-1.5 sm:w-[186px]">
             <div
               className="grid h-full w-full place-items-center text-[12px]"
               style={{ background: b.box, color: "#a6a49f" }}
@@ -679,7 +679,7 @@ export function AppAfter() {
   return (
     <DemoBrowserFrame path="trackr.run" bg={t.bg} ink={t.ink} font={t.font}>
       <div
-        className="flex items-center justify-between px-10 py-5"
+        className="flex items-center justify-between px-5 sm:px-10 py-5"
         style={{ borderBottom: `1px solid ${t.line}` }}
       >
         <span className="flex items-center gap-2.5 text-[14px] font-semibold tracking-[-0.03em]">
@@ -691,7 +691,7 @@ export function AppAfter() {
         </span>
       </div>
 
-      <div className="grid flex-1 items-center gap-10 px-10 py-8 sm:grid-cols-[1fr_190px]">
+      <div className="grid flex-1 items-center gap-6 px-5 py-8 sm:grid-cols-[1fr_190px] sm:gap-10 sm:px-10">
         <div className="space-y-5">
           <Eyebrow accent={t.accent} soft={t.soft}>
             Version 3.2
@@ -789,7 +789,7 @@ export function AppAfter() {
       </div>
 
       <div
-        className="flex items-center justify-between px-10 py-3.5 text-[11px]"
+        className="flex items-center justify-between px-5 sm:px-10 py-3.5 text-[11px]"
         style={{ fontFamily: MONO, borderTop: `1px solid ${t.line}`, color: t.soft }}
       >
         <span>No account needed to start</span>
