@@ -9,6 +9,10 @@ import { Reveal, RevealLines } from "@/components/ui/reveal";
 import { waitlistActive } from "@/lib/waitlist/gate";
 
 export const metadata: Metadata = {
+  /* Kept out of the index. Crawlable on purpose — a page blocked in
+     robots.txt can still be listed from links alone, because the crawler
+     never gets in far enough to read this. */
+  robots: { index: false, follow: false },
   title: "Sign in — PageWisr",
   description: "Sign in with Google to keep your reports and track your scores.",
 };

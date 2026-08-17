@@ -1,5 +1,17 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { waitlistActive } from "@/lib/waitlist/gate";
+
+/**
+ * Nothing under /dashboard belongs in a search index — it is one person's
+ * data behind a session. Declared on the layout so it covers the routes that
+ * have no metadata of their own, including a site's own history page, which
+ * has a hostname in its URL and would otherwise be exactly the kind of page a
+ * crawler tries to keep.
+ */
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 /**
  * The door on every dashboard route.

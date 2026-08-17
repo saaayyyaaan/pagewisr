@@ -11,6 +11,7 @@ import {
 import { site } from "@/lib/data";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/terms" },
   title: "Terms",
   description:
     "The agreement between you and PageWisr: what the service does, what it does not promise, what you may scan, how billing works and how either of us can walk away.",

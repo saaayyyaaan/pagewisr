@@ -10,6 +10,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { site } from "@/lib/data";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/contact" },
   title: "Contact",
   description:
     "Email sayan@pagewisr.com, or find PageWisr on X. One person reads everything that arrives, and usually answers the same day.",

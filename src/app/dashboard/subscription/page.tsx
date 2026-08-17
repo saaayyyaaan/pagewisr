@@ -6,6 +6,10 @@ import { Footer } from "@/components/layout/footer";
 import { SubscriptionManager } from "@/components/dashboard/subscription";
 
 export const metadata: Metadata = {
+  /* Kept out of the index. Crawlable on purpose — a page blocked in
+     robots.txt can still be listed from links alone, because the crawler
+     never gets in far enough to read this. */
+  robots: { index: false, follow: false },
   title: "Subscription — PageWisr",
   description: "Your plan, your next payment, and everything you can change about both.",
 };

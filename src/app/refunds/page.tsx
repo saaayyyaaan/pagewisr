@@ -11,6 +11,7 @@ import {
 import { site } from "@/lib/data";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/refunds" },
   title: "Refunds",
   description:
     "PageWisr does not give refunds: every scan spends AI compute the moment you press analyze. Try it free first, and cancel whenever you like.",

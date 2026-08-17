@@ -14,6 +14,17 @@ import { Faq } from "@/components/sections/faq";
 import { Cta } from "@/components/sections/cta";
 import { SHOW_BEFORE_AFTER, SHOW_PRICING, SHOW_REVIEWS } from "@/lib/flags";
 import { waitlistActive } from "@/lib/waitlist/gate";
+import { JsonLd } from "@/components/seo/json-ld";
+import { faqLd, graph, softwareLd } from "@/lib/seo";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  /* The one page reachable at several addresses — bare domain, /index, with
+     and without a trailing slash, and with whatever ?ref= a link carries.
+     This names the version that counts, so the ranking is not split across
+     four URLs that are the same page. */
+  alternates: { canonical: "/" },
+};
 
 /**
  * The landing page, in the order someone actually decides in:
@@ -45,6 +56,10 @@ export default async function Home() {
 
   return (
     <>
+      {/* What the product is, what it costs, and the questions it answers.
+          The offers come out while the waitlist is up — see softwareLd. */}
+      <JsonLd data={graph(softwareLd({ waitlist }), faqLd())} />
+
       <SiteNav />
       <main>
         <Hero />

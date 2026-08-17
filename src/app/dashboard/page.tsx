@@ -6,6 +6,10 @@ import { Footer } from "@/components/layout/footer";
 import { DashboardOverview } from "@/components/dashboard/overview";
 
 export const metadata: Metadata = {
+  /* Kept out of the index. Crawlable on purpose — a page blocked in
+     robots.txt can still be listed from links alone, because the crawler
+     never gets in far enough to read this. */
+  robots: { index: false, follow: false },
   title: "Dashboard — PageWisr",
   description:
     "Every page you have analyzed, what each one scored, and how much it has improved.",

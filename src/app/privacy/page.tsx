@@ -11,6 +11,7 @@ import {
 import { site } from "@/lib/data";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/privacy" },
   title: "Privacy",
   description:
     "What PageWisr collects, why it collects it, who it is shared with, and how to get it deleted. Written in plain English.",

@@ -9,8 +9,11 @@ import { Label } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
 import { site, tagline } from "@/lib/data";
 import { WaitlistLink } from "@/components/waitlist/waitlist";
+import { JsonLd } from "@/components/seo/json-ld";
+import { breadcrumbLd, graph } from "@/lib/seo";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/about" },
   title: "About",
   description:
     "PageWisr is built by Sayan, an independent developer, for people who keep being told their website looks nice and still cannot work out why nobody buys.",
@@ -43,6 +46,11 @@ const principles = [
 export default function AboutPage() {
   return (
     <>
+      {/* The page Google reads to decide whether there is a real person and a
+          real company behind the product — which is most of what "authority"
+          means for a site this young. */}
+      <JsonLd data={graph(breadcrumbLd([{ name: "About", path: "/about" }]))} />
+
       <SiteNav />
 
       <main className="min-h-screen bg-offwhite">

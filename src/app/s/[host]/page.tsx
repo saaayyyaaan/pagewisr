@@ -5,6 +5,8 @@ import { Footer } from "@/components/layout/footer";
 import { Scorecard } from "@/components/community/scorecard";
 import { getEntry } from "@/lib/db/community";
 import { shotUrl } from "@/lib/r2";
+import { JsonLd } from "@/components/seo/json-ld";
+import { breadcrumbLd, graph, scorecardLd } from "@/lib/seo";
 
 /* Reads a document per request, so it is never prerendered. */
 export const dynamic = "force-dynamic";
@@ -33,6 +35,11 @@ export async function generateMetadata({
   return {
     title,
     description,
+    /* The one address for this site's scorecard. The host arrives from the
+       URL, so `/s/EXAMPLE.com`, `/s/www.example.com` and `/s/example.com` all
+       render the same page — `normalise` has already collapsed them, and this
+       tells Google which of the three to keep. */
+    alternates: { canonical: `/s/${entry.host}` },
     openGraph: {
       title,
       description,
@@ -64,6 +71,16 @@ export default async function ScorecardPage({
 
   return (
     <>
+      <JsonLd
+        data={graph(
+          scorecardLd(entry),
+          breadcrumbLd([
+            { name: "Community", path: "/community" },
+            { name: entry.host, path: `/s/${entry.host}` },
+          ]),
+        )}
+      />
+
       <SiteNav />
 
       <main className="min-h-screen bg-offwhite">

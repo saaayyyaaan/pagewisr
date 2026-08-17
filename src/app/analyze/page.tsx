@@ -7,6 +7,10 @@ import { AnalyzeClient } from "@/components/analyze/analyze-client";
 import { waitlistActive } from "@/lib/waitlist/gate";
 
 export const metadata: Metadata = {
+  /* Kept out of the index. Crawlable on purpose — a page blocked in
+     robots.txt can still be listed from links alone, because the crawler
+     never gets in far enough to read this. */
+  robots: { index: false, follow: false },
   title: "Analyze",
   description:
     "Submit a website and get an honest, evidence-based PageWisr evaluation across design, UX, copy, SEO, positioning, trust and conversion.",

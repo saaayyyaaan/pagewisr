@@ -37,6 +37,20 @@ export async function generateMetadata({
   return {
     title,
     description,
+    /**
+     * Shared, but not indexed — and the two are unrelated. Unfurling a link
+     * on X or Slack reads this page directly; it never consults Google. So
+     * the card below still works in full while the page stays out of search.
+     *
+     * Out because the id is opaque and the page is not stable: one site can
+     * have a dozen shared reports, all about the same domain, and any of them
+     * can be revoked. Indexing them would compete with `/s/<host>` — the
+     * stable, one-per-site page that is in the sitemap — for the same query,
+     * and leave Google holding URLs their owner has since closed.
+     *
+     * `follow` stays on so the links out of here still pass value.
+     */
+    robots: { index: false, follow: true },
     /* The card is drawn by opengraph-image.tsx in this same folder; Next
        wires it up, so only the text belongs here. */
     openGraph: { title, description, type: "article", url: `/r/${id}` },

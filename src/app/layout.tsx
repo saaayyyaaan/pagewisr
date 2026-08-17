@@ -2,7 +2,17 @@ import type { Metadata, Viewport } from "next";
 import { Inter_Tight, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/components/auth/auth-dialog";
 import { WaitlistProvider } from "@/components/waitlist/waitlist";
+import { JsonLd } from "@/components/seo/json-ld";
 import { waitlistActive } from "@/lib/waitlist/gate";
+import { site, tagline } from "@/lib/data";
+import {
+  KEYWORDS,
+  SITE_DESCRIPTION,
+  SITE_URL,
+  graph,
+  organizationLd,
+  webSiteLd,
+} from "@/lib/seo";
 import "./globals.css";
 
 const interTight = Inter_Tight({
@@ -27,25 +37,66 @@ const geistMono = Geist_Mono({
    routes where it is called, and calling it here counted as every route. */
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://pagewisr.com"),
+  /* Every relative URL below — canonicals, OG images, the manifest — is
+     resolved against this. Without it Next emits relative OG tags, which the
+     platforms that unfurl links cannot follow. */
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "PageWisr — Know what your website really needs.",
+    default: `PageWisr — ${tagline}`,
     template: "%s — PageWisr",
   },
-  description:
-    "PageWisr analyzes your website, finds what is holding it back, and gives you a clear plan to improve it — without the generic AI fluff.",
+  description: SITE_DESCRIPTION,
+  applicationName: "PageWisr",
+  keywords: KEYWORDS,
+  authors: [{ name: site.founder.name, url: site.founder.x }],
+  creator: site.founder.name,
+  publisher: "PageWisr",
+  category: "technology",
   openGraph: {
-    title: "PageWisr — Know what your website really needs.",
-    description:
-      "Honest, evidence-based website evaluation across design, UX, copy, SEO, positioning and conversion.",
+    title: `PageWisr — ${tagline}`,
+    description: SITE_DESCRIPTION,
     type: "website",
     siteName: "PageWisr",
+    url: "/",
+    locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: "PageWisr",
-    description: "Understand. Improve. Compare.",
+    title: `PageWisr — ${tagline}`,
+    description: SITE_DESCRIPTION,
+    site: site.xHandle,
+    creator: site.founder.handle,
   },
+  /**
+   * The default for anything that does not override it.
+   *
+   * `max-image-preview: large` is the one that earns its place: without it
+   * Google shows a thumbnail beside a result instead of a full-width image,
+   * and it is required for a page to appear in Discover at all. The other two
+   * lift arbitrary caps on snippet length and video previews.
+   */
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  /* Proof to Google that this domain is ours. Left empty until Search Console
+     hands over a string; an empty value emits no tag. */
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION,
+    other: process.env.BING_SITE_VERIFICATION
+      ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION }
+      : {},
+  },
+  /* Safari turns anything shaped like a phone number into a blue link, which
+     on a page full of scores means "92/100" becomes tappable. */
+  formatDetection: { telephone: false, address: false, email: false },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "32x32" },
@@ -55,6 +106,7 @@ export const metadata: Metadata = {
       { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
+  manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {
@@ -85,6 +137,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${interTight.variable} ${geistMono.variable}`}
     >
       <body>
+        {/* Who we are and what this site is, once, for every page. Both nodes
+            carry a stable @id that the per-page graphs point back at, so a
+            crawler reading /about and /s/example.com understands them as two
+            pages belonging to one organisation rather than two organisations
+            that happen to share a domain. */}
+        <JsonLd data={graph(organizationLd(), webSiteLd())} />
+
         {/* Signing in is a dialog, not a destination, so the thing that opens
             it has to sit above every page rather than inside one. */}
         <AuthProvider>

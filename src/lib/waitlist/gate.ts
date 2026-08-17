@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { readWaitlistEnabled } from "@/lib/db/waitlist";
+import { isBuildPhase } from "@/lib/db/mongo";
 
 /**
  * Who is allowed in while the waitlist is up, and how that is decided.
@@ -48,26 +49,62 @@ export async function isOwner(): Promise<boolean> {
  * nothing. Ten seconds is short enough that flipping the switch feels
  * immediate and long enough that a burst of requests costs one read.
  */
-let cached: { value: boolean; at: number } | null = null;
+let cached: { value: boolean; at: number; ttl: number } | null = null;
 const TTL = 10_000;
+
+/**
+ * A failed read is remembered too, but only for a moment.
+ *
+ * Server selection gives up after ten seconds, and the cache used to hold
+ * successes only — so while the database was unreachable, every single render
+ * waited the full ten seconds and then the next one waited them again. A build
+ * that renders nineteen pages spent half a minute doing nothing but that. Two
+ * seconds collapses a burst into one attempt and is still short enough that the
+ * door opens again as soon as the database comes back.
+ */
+const FAIL_TTL = 2_000;
+
+/** What the switch means when nothing can be read: whatever was configured. */
+const configured = () => process.env.WAITLIST_DEFAULT !== "off";
 
 export function forgetWaitlistCache() {
   cached = null;
 }
 
 export async function waitlistUp(): Promise<boolean> {
-  if (cached && Date.now() - cached.at < TTL) return cached.value;
+  /* There is nothing worth reading during a build. Every page that asks this
+     is rendered on demand — the nav above them reads the session, which makes
+     the whole route dynamic — so the answer worked out here is thrown away,
+     and all the read costs is a round trip per page, or ten seconds per page
+     when the database cannot be reached at all.
+
+     Answering from configuration is also the safe direction: the default is
+     the closed one, so a page that somehow did get baked would be baked shut
+     rather than wide open. */
+  if (isBuildPhase()) return configured();
+
+  if (cached && Date.now() - cached.at < cached.ttl) return cached.value;
 
   try {
     const value = await readWaitlistEnabled();
-    cached = { value, at: Date.now() };
+    cached = { value, at: Date.now(), ttl: TTL };
     return value;
   } catch (error) {
-    console.error("[waitlist] could not read the switch", error);
+    /* Just the first line. The driver has already logged the failure in full
+       from the one place that knows why it happened. */
+    console.error(
+      "[waitlist] could not read the switch:",
+      error instanceof Error ? error.message.split("\n")[0] : String(error),
+    );
+
     /* Fail the way the site is already configured rather than throwing the
        doors open. A database that is briefly unreachable must not be the thing
-       that publishes an unreleased product. */
-    return cached?.value ?? process.env.WAITLIST_DEFAULT !== "off";
+       that publishes an unreleased product. The last good answer is preferred
+       to the default, so a switch someone has actually pressed keeps holding
+       through an outage. */
+    const value = cached?.value ?? configured();
+    cached = { value, at: Date.now(), ttl: FAIL_TTL };
+    return value;
   }
 }
 
