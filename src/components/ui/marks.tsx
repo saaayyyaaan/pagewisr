@@ -1,33 +1,46 @@
 import { cn } from "@/lib/utils";
 
-/** PageWisr symbol — page lines knocked out of a solid plate. */
-export function Logo({ className }: { className?: string }) {
+/** PageWisr symbol — folded ribbon "P" mark. */
+export function Logo({
+  className,
+  variant = "white",
+  alt = "PageWisr",
+}: {
+  className?: string;
+  variant?: "white" | "black" | "dark-bg" | "light-bg";
+  alt?: string;
+}) {
+  const src =
+    variant === "black"
+      ? "/logo-black-sq.png"
+      : variant === "dark-bg"
+      ? "/logo-dark-bg.png"
+      : variant === "light-bg"
+      ? "/logo-light-bg.png"
+      : "/logo-white-sq.png";
+
   return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className={cn("shrink-0", className)}
-      fill="currentColor"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M5 0h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5Zm.9 7.4A1.3 1.3 0 0 1 7.2 6.1h9.6a1.3 1.3 0 1 1 0 2.6H7.2A1.3 1.3 0 0 1 5.9 7.4Zm1.3 3.3a1.3 1.3 0 1 0 0 2.6h5.6a1.3 1.3 0 1 0 0-2.6H7.2Zm0 4.6a1.3 1.3 0 1 0 0 2.6h2a1.3 1.3 0 1 0 0-2.6h-2Z"
-      />
-    </svg>
+    <img
+      src={src}
+      alt={alt}
+      width={32}
+      height={32}
+      className={cn("inline-block shrink-0 object-contain", className)}
+      loading="eager"
+    />
   );
 }
 
-/** Logo inside a white plate, as used in the navigation. */
+/** Logo inside a plate, as used in the navigation. */
 export function LogoPlate({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "grid size-[28px] shrink-0 place-items-center rounded-[7px] bg-white",
+        "grid size-[28px] shrink-0 place-items-center overflow-hidden rounded-[7px] bg-white p-0.5",
         className,
       )}
     >
-      <Logo className="size-[15px] text-void" />
+      <Logo variant="black" className="size-[20px]" />
     </span>
   );
 }
