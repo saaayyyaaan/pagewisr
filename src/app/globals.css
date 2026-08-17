@@ -1,0 +1,344 @@
+@import "tailwindcss";
+
+/* ============================================================
+   PAGEWISR — editorial / cinematic system
+   Light editorial sections alternating with deep black ones.
+   ============================================================ */
+
+@theme {
+  --color-white: #ffffff;
+  --color-offwhite: #f5f5f2;
+  --color-paper: #eeeeea;
+  --color-hairline: #d9d9d4;
+  --color-ash: #92928d;
+  --color-graphite: #333331;
+  --color-ink: #111111;
+  --color-void: #080808;
+
+  --color-city: #082c73;
+  --color-electric: #1649a5;
+  --color-orange: #ff5a25;
+  --color-warm: #ff762e;
+
+  --font-display: var(--font-inter-tight), "Inter Tight", Inter,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-inter-tight), "Inter Tight", Inter, "Helvetica Neue",
+    Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  /* inner padding of the content shell */
+  --pad: 18px;
+  /* page margin: the gap between the panels and the window edge */
+  --edge: 10px;
+  --shell: 1240px;
+  /* the report shell: wide enough for an index beside a page preview */
+  --shell-wide: 1680px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --pad: 26px;
+    --edge: 16px;
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --pad: 36px;
+    --edge: 22px;
+  }
+}
+
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: var(--color-offwhite);
+}
+
+body {
+  background: var(--color-offwhite);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  line-height: 1.55;
+  letter-spacing: -0.008em;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.dark-zone ::selection {
+  background: var(--color-orange);
+  color: var(--color-white);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-orange);
+  outline-offset: 3px;
+}
+
+/* ---------- layout ---------- */
+
+@utility shell {
+  width: 100%;
+  max-width: var(--shell);
+  margin-inline: auto;
+  padding-inline: var(--pad);
+}
+
+/* The report carries a side index plus a page preview, which the 1240px
+   marketing shell squeezes. This one runs nearly edge to edge, like the
+   full-bleed panels do, while still centring on very wide screens. */
+@utility shell-wide {
+  width: 100%;
+  max-width: var(--shell-wide);
+  margin-inline: auto;
+  padding-inline: var(--pad);
+}
+
+@utility pad-x {
+  padding-inline: calc(var(--pad) + var(--edge));
+}
+
+/** Page gutter: nothing runs edge to edge. */
+@utility page {
+  padding-inline: var(--edge);
+  padding-bottom: var(--edge);
+}
+
+/** Dark full-bleed blocks become inset panels. */
+@utility panel {
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+@utility section-y {
+  padding-block: 64px;
+}
+
+@media (min-width: 768px) {
+  .section-y {
+    padding-block: 96px;
+  }
+}
+
+/* ---------- typography ---------- */
+
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  text-wrap: balance;
+}
+
+@utility t-hero {
+  font-size: clamp(1.9rem, 3.7vw, 3.35rem);
+}
+
+@utility t-section {
+  font-size: clamp(2.25rem, 5.4vw, 5rem);
+}
+
+@utility t-medium {
+  font-size: clamp(1.6rem, 2.6vw, 2.55rem);
+}
+
+@utility t-small-display {
+  font-size: clamp(1.15rem, 1.5vw, 1.5rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+@utility t-body {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+@utility t-label {
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+@utility t-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+@utility measure {
+  max-width: 30rem;
+}
+
+@utility measure-sm {
+  max-width: 23rem;
+}
+
+/* ---------- surfaces ---------- */
+
+@utility hair {
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.dark-zone .hair,
+.hair-light {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+@utility rule-t {
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.dark-zone .rule-t {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+@utility float-shadow {
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+}
+
+/* ---------- grain ---------- */
+
+@utility grain {
+  position: relative;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- motion ---------- */
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-slow {
+  animation: spin-slow 7s linear infinite;
+}
+
+/* The shader canvases fade in rather than appear: a WebGL context takes a
+   frame or two to compile and clear, and without this the first paint lands as
+   a hard cut from black. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+.float-y {
+  animation: float-y 6s ease-in-out infinite;
+}
+
+@keyframes nudge-y {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translateY(4px);
+    opacity: 1;
+  }
+}
+
+.nudge-y {
+  animation: nudge-y 2.4s ease-in-out infinite;
+}
+
+@keyframes track-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.track {
+  animation: track-left var(--speed, 44s) linear infinite;
+  will-change: transform;
+}
+
+.track-host:hover .track {
+  animation-play-state: paused;
+}
+
+/* ---------- interaction ---------- */
+
+.link-underline {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.link-underline:hover {
+  background-size: 100% 1px;
+}
+
+.no-bar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+
+
+.drag-surface {
+  cursor: grab;
+}
+.drag-surface:active {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .track,
+  .float-y,
+  .spin-slow,
+  .nudge-y {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

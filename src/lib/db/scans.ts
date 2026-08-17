@@ -1,0 +1,172 @@
+import "server-only";
+import { ObjectId } from "mongodb";
+import { db } from "@/lib/db/mongo";
+import type {
+  CategoryScores,
+  Evaluation,
+  HealthScores,
+  PageEvidence,
+} from "@/lib/engine/types";
+
+/**
+ * One stored analysis.
+ *
+ * The evaluation and the evidence are kept whole so a report can be rebuilt
+ * exactly as it was. The screenshots are the exception: they are lifted out
+ * into R2 and replaced by keys, because a full-page capture is several
+ * megabytes and Mongo documents cap at 16MB.
+ */
+export type ScanDoc = {
+  _id?: ObjectId;
+  userId: string;
+  host: string;
+  url: string;
+  at: Date;
+
+  /* Denormalised for lists and charts, so a dashboard never loads a payload. */
+  overallScore: number;
+  scores: CategoryScores;
+  health: HealthScores | null;
+  name: string;
+  category: string;
+  biggestProblem: string;
+  summary: string;
+  findings: number;
+  fixes: number;
+
+  /* R2 object keys, null when that render did not happen. */
+  screenshotKey: string | null;
+  mobileScreenshotKey: string | null;
+
+  evaluation: Evaluation;
+  evidence: PageEvidence;
+};
+
+/** What a list endpoint returns: everything except the heavy payload. */
+export type ScanSummary = Omit<ScanDoc, "_id" | "evaluation" | "evidence"> & {
+  id: string;
+};
+
+const collection = async () => (await db()).collection<ScanDoc>("scans");
+
+let indexed = false;
+async function ensureIndexes() {
+  if (indexed) return;
+  const c = await collection();
+  await Promise.all([
+    c.createIndex({ userId: 1, at: -1 }),
+    c.createIndex({ userId: 1, host: 1, at: -1 }),
+  ]);
+  indexed = true;
+}
+
+export const hostOf = (url: string) => {
+  try {
+    return new URL(url.startsWith("http") ? url : `https://${url}`).hostname
+      .replace(/^www\./, "")
+      .toLowerCase();
+  } catch {
+    return url.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
+  }
+};
+
+const summarise = (d: ScanDoc): ScanSummary => {
+  const { _id, evaluation, evidence, ...rest } = d;
+  void evaluation;
+  void evidence;
+  return { ...rest, id: String(_id) };
+};
+
+export async function insertScan(doc: Omit<ScanDoc, "_id">): Promise<string> {
+  await ensureIndexes();
+  const c = await collection();
+
+  /**
+   * One analysis, one scan. A retried request or a double-submitted result
+   * would otherwise show as two runs and invent an improvement of zero
+   * between them.
+   */
+  const recent = await c.findOne({
+    userId: doc.userId,
+    host: doc.host,
+    overallScore: doc.overallScore,
+    at: { $gt: new Date(Date.now() - 60_000) },
+  });
+
+  if (recent?._id) {
+    await c.replaceOne({ _id: recent._id }, doc);
+    return String(recent._id);
+  }
+
+  const res = await c.insertOne(doc as ScanDoc);
+  return String(res.insertedId);
+}
+
+export async function listScans(userId: string, limit = 100) {
+  await ensureIndexes();
+  const c = await collection();
+  const docs = await c
+    .find({ userId }, { projection: { evaluation: 0, evidence: 0 } })
+    .sort({ at: -1 })
+    .limit(limit)
+    .toArray();
+  return docs.map(summarise);
+}
+
+export async function listScansForHost(userId: string, host: string) {
+  await ensureIndexes();
+  const c = await collection();
+  const docs = await c
+    .find({ userId, host }, { projection: { evaluation: 0, evidence: 0 } })
+    .sort({ at: 1 })
+    .toArray();
+  return docs.map(summarise);
+}
+
+/** The full document, including the payload needed to render the report. */
+export async function getScan(userId: string, id: string) {
+  if (!ObjectId.isValid(id)) return null;
+  const c = await collection();
+  const doc = await c.findOne({ _id: new ObjectId(id), userId });
+  if (!doc) return null;
+  return { ...doc, id: String(doc._id), _id: undefined };
+}
+
+export async function deleteScan(userId: string, id: string) {
+  if (!ObjectId.isValid(id)) return false;
+  const c = await collection();
+  const res = await c.deleteOne({ _id: new ObjectId(id), userId });
+  return res.deletedCount === 1;
+}
+
+/** One entry per site, with its first and latest run, for the dashboard. */
+export type SiteGroup = {
+  host: string;
+  latest: ScanSummary;
+  first: ScanSummary;
+  count: number;
+  delta: number;
+};
+
+export async function listSites(userId: string): Promise<SiteGroup[]> {
+  const scans = await listScans(userId, 500);
+  const byHost = new Map<string, ScanSummary[]>();
+  for (const s of scans) {
+    byHost.set(s.host, [...(byHost.get(s.host) ?? []), s]);
+  }
+
+  return [...byHost.entries()]
+    .map(([host, list]) => {
+      const ordered = list.sort((a, b) => +new Date(a.at) - +new Date(b.at));
+      const first = ordered[0];
+      const latest = ordered[ordered.length - 1];
+      return {
+        host,
+        first,
+        latest,
+        count: ordered.length,
+        delta: latest.overallScore - first.overallScore,
+      };
+    })
+    .sort((a, b) => +new Date(b.latest.at) - +new Date(a.latest.at));
+}
