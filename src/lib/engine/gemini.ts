@@ -197,8 +197,7 @@ export async function* streamEvaluation(
           yieldNotice(
             `Google is rate limiting this project. Waiting ${Math.round(
               waitMs / 1000,
-            )}s and trying again${
-              isLastModel ? ` (${attempt + 1} of ${BACKOFF_MS.length})` : ""
+            )}s and trying again${isLastModel ? ` (${attempt + 1} of ${BACKOFF_MS.length})` : ""
             }.`,
           );
           await sleep(waitMs);
@@ -495,18 +494,18 @@ export function resolveAnchors(
     /* Friction points are the most useful thing to see rather than read. */
     cro: evaluation.cro
       ? {
-          ...evaluation.cro,
-          frictionPoints: (evaluation.cro.frictionPoints ?? []).map((f) => {
-            const pinned = attach(f, quoted(f.where), quoted(f.problem));
-            const anchorBlock =
-              pinned.anchorBlock ?? describe(undefined, f.where, f.problem) ?? null;
-            const target = anchorBlock != null ? byId.get(anchorBlock) : null;
-            return {
-              ...f,
-              anchorBlock: target && pinnable(target) ? anchorBlock : null,
-            };
-          }),
-        }
+        ...evaluation.cro,
+        frictionPoints: (evaluation.cro.frictionPoints ?? []).map((f) => {
+          const pinned = attach(f, quoted(f.where), quoted(f.problem));
+          const anchorBlock =
+            pinned.anchorBlock ?? describe(undefined, f.where, f.problem) ?? null;
+          const target = anchorBlock != null ? byId.get(anchorBlock) : null;
+          return {
+            ...f,
+            anchorBlock: target && pinnable(target) ? anchorBlock : null,
+          };
+        }),
+      }
       : evaluation.cro,
   };
 }
