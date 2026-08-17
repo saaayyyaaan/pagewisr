@@ -33,8 +33,9 @@ export function Audit() {
           <div className="flex items-end lg:col-span-3">
             <Reveal delay={0.15}>
               <p className="measure-sm text-[13.5px] leading-[1.55] text-graphite">
-                Every finding is anchored to something on the page and labelled
-                by how much evidence stands behind it.
+                Every finding points at something real on your page, and none of
+                them are softened. If the part you are proudest of is the part
+                doing the damage, it says so.
               </p>
             </Reveal>
           </div>

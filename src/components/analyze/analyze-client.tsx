@@ -446,7 +446,7 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
           >
             Know what your website
             <br />
-            <span className="text-white/35 italic">is costing you.</span>
+            <span className="text-white/75 italic">is costing you.</span>
           </motion.h1>
 
           <motion.p

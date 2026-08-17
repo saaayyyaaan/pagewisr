@@ -31,8 +31,8 @@ export function Cta() {
 
         <Reveal delay={0.15}>
           <p className="mx-auto mt-5 max-w-[440px] text-[14px] leading-[1.55] text-white/55">
-            Get an honest evaluation, fix what matters, and see how you stack
-            up.
+            One brutally honest read of your page, the fixes that actually
+            matter, and where you stand against everyone else.
           </p>
         </Reveal>
 

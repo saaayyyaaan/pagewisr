@@ -43,7 +43,7 @@ export const site = {
 export const tagline = "Know what your website is costing you.";
 
 export const taglineSub =
-  "People decide in seconds and leave without telling you why. PageWisr tells you — and tells you what to fix first.";
+  "People decide in seconds and leave without telling you why. PageWisr tells you — brutally honestly — and tells you what to fix first.";
 
 /* Written out in full and filtered once, so the pricing entry keeps its place
    in the order for whenever it comes back. */
@@ -363,6 +363,10 @@ export const faqs = [
   {
     q: "How does PageWisr analyze my website?",
     a: "PageWisr reads your page the way six different people would — a first-time visitor, a potential customer, a senior product designer, a UX designer, a founder and a growth lead — then reports only what is observable on the page. Every claim is labelled OBSERVED, INFERRED or UNKNOWN. Nothing is invented to fill a section.",
+  },
+  {
+    q: "Is the feedback harsh?",
+    a: "Yes. PageWisr is not built to make you feel good about your website — it is built to tell you why people leave it, and that means naming the section you spent the longest on if that section is the problem. What it will not do is be vague, or rude for the sake of it: every criticism points at something on the page and arrives with the fix already written.",
   },
   {
     q: "Is PageWisr free?",

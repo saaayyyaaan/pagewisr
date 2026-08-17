@@ -68,7 +68,7 @@ export function Hero() {
             stagger={0.1}
             lines={[
               <span key="1">Know what your website</span>,
-              <span key="2" className="text-white/25 italic">
+              <span key="2" className="text-white/75 italic">
                 is costing you.
               </span>,
             ]}
