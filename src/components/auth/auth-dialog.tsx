@@ -17,8 +17,19 @@ import { LogoPlate } from "@/components/ui/marks";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
+/** Where signing in leads when the caller has nowhere particular in mind. */
+const AFTER_SIGN_IN = "/dashboard";
+
 type OpenOptions = {
-  /** Where to land once Google hands them back. */
+  /**
+   * Where to land once Google hands them back.
+   *
+   * Left out, it is the dashboard. Somebody who has just signed in almost
+   * always wants their own workspace, and the marketing page they happened to
+   * be reading when they pressed the button is the least useful place to put
+   * them. Callers that were in the middle of something — a typed address on
+   * /analyze, a checkout — pass the way back explicitly.
+   */
   next?: string;
   /** Only changes the wording — Google is the only door either way. */
   intent?: "signin" | "signup";
@@ -36,7 +47,7 @@ type AuthDialogApi = {
 const AuthDialogContext = createContext<AuthDialogApi>({
   open: (options) => {
     if (typeof window === "undefined") return;
-    const next = options?.next ?? window.location.pathname;
+    const next = options?.next ?? AFTER_SIGN_IN;
     window.location.assign(`/signin?next=${encodeURIComponent(next)}`);
   },
   close: () => {},
@@ -115,13 +126,9 @@ function AuthDialog({
 
   const go = () => {
     setBusy(true);
-    const next =
-      options?.next ??
-      (typeof window !== "undefined"
-        ? `${window.location.pathname}${window.location.search}`
-        : "/dashboard");
-
-    void signIn("google", { redirectTo: next }).catch(() => setBusy(false));
+    void signIn("google", {
+      redirectTo: options?.next ?? AFTER_SIGN_IN,
+    }).catch(() => setBusy(false));
   };
 
   return createPortal(

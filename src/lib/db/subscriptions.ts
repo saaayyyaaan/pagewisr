@@ -24,6 +24,19 @@ export type SubscriptionDoc = {
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
   startedAt: Date | null;
+  /**
+   * The last plan and date this account is known to have actually paid for.
+   *
+   * Written before anything is asked of Dodo that could change or end the
+   * subscription — a plan switch, a cancellation — and never afterwards, which
+   * is the whole point: once the switch has happened, the subscription no
+   * longer remembers the period the customer already bought. If the change
+   * turns out badly, this is the receipt.
+   *
+   * `paidThrough` is a date in the future, or it is meaningless.
+   */
+  paidPlan: PlanKey | null;
+  paidThrough: Date | null;
   updatedAt: Date;
   /** The webhook that last wrote this row, for tracing a disputed state. */
   lastEventId: string | null;
@@ -66,12 +79,35 @@ export async function setCustomerId(userId: string, customerId: string) {
         currentPeriodEnd: null,
         cancelAtPeriodEnd: false,
         startedAt: null,
+        paidPlan: null,
+        paidThrough: null,
         lastEventId: null,
         lastEventType: null,
         lastEventAt: null,
       },
     },
     { upsert: true },
+  );
+}
+
+/**
+ * Records the period this account has already been billed for.
+ *
+ * Called just before a plan change or a cancellation, while the row still
+ * describes something that was genuinely paid for. Deliberately separate from
+ * `applySubscription`, which mirrors whatever Dodo currently says — and after a
+ * plan switch, what Dodo says has already moved on.
+ */
+export async function rememberPaidPeriod(
+  userId: string,
+  plan: PlanKey,
+  through: Date,
+) {
+  await ensureIndexes();
+  const c = await collection();
+  await c.updateOne(
+    { _id: userId },
+    { $set: { paidPlan: plan, paidThrough: through } },
   );
 }
 

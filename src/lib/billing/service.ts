@@ -15,6 +15,7 @@ import {
 import {
   isPro,
   type PlanKey,
+  type SubscriptionStatus,
   type SubscriptionView,
   FREE_SCAN_LIMIT,
 } from "@/lib/billing/plans";
@@ -23,6 +24,7 @@ import {
   findUserIdByCustomer,
   findUserIdBySubscription,
   getBilling,
+  rememberPaidPeriod,
   setCustomerId,
   type SubscriptionSnapshot,
 } from "@/lib/db/subscriptions";
@@ -145,7 +147,7 @@ async function reconcile(
 }
 
 /**
- * How often an account is allowed to ask Dodo that question.
+ * How often an account is allowed to ask Dodo a question.
  *
  * The dashboard polls every couple of seconds while it waits for a payment to
  * appear, and an abandoned checkout leaves a customer id behind forever — so
@@ -153,17 +155,32 @@ async function reconcile(
  * instance rather than shared, which is imprecise and entirely good enough:
  * the job is to stop a polling loop, not to count.
  */
-const RECONCILE_EVERY = 20_000;
-const lastLookedFor = new Map<string, number>();
+const lastAsked = new Map<string, number>();
 
-function mayReconcile(userId: string): boolean {
+function throttle(key: string, everyMs: number): boolean {
   const now = Date.now();
-  if (now - (lastLookedFor.get(userId) ?? 0) < RECONCILE_EVERY) return false;
+  if (now - (lastAsked.get(key) ?? 0) < everyMs) return false;
   /* A cache, not a record. Dropping the lot costs one extra API call each. */
-  if (lastLookedFor.size > 1000) lastLookedFor.clear();
-  lastLookedFor.set(userId, now);
+  if (lastAsked.size > 2000) lastAsked.clear();
+  lastAsked.set(key, now);
   return true;
 }
+
+/** Looking for a payment we have no record of. */
+const RECONCILE_EVERY = 20_000;
+
+/**
+ * How long a stored "active" is taken on trust before Dodo is asked again.
+ *
+ * This is the floor under everything else in this file, and it is here because
+ * every other mechanism that keeps the row honest is a message that can go
+ * missing. One question per account per hour is nothing; a year of Pro nobody
+ * paid for is not.
+ */
+const REVERIFY_EVERY = 60 * 60 * 1000;
+
+/** How long to wait before asking again after Dodo failed to answer. */
+const RETRY_FLOOR = 5 * 60 * 1000;
 
 /* ---------------------------------------------------------------------- */
 /* Entitlement                                                             */
@@ -173,13 +190,46 @@ function mayReconcile(userId: string): boolean {
 const STALE_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
+ * Time this account has paid for and not yet used.
+ *
+ * The one thing that survives a subscription going wrong. Somebody on monthly
+ * asks to move to yearly; Dodo switches the product and the card is declined;
+ * the subscription is now broken. But the month they were already billed for
+ * has not run out, and taking it away because a *different* payment failed
+ * would be keeping money for a service we stopped providing.
+ *
+ * So the receipt is honoured to the day it covers, on the plan it was bought
+ * on, and then it lapses. It cannot be stretched: `paidThrough` was written
+ * before the change, from a date Dodo gave us, and it only ever moves forward
+ * when a real payment moves it.
+ *
+ * This costs nothing in the ordinary case. A renewal that fails does so at the
+ * end of the period it is renewing, so there is no unused time left to honour
+ * and this returns false — which is exactly right.
+ */
+function withinPaidPeriod(doc: {
+  paidPlan?: PlanKey | null;
+  paidThrough?: Date | null;
+}): boolean {
+  return Boolean(
+    doc.paidPlan && doc.paidThrough && doc.paidThrough.getTime() > Date.now(),
+  );
+}
+
+/**
  * Whether this account has Pro right now.
  *
- * Normally one indexed read. If the stored row claims to be active well past
- * the end of the period it paid for — a webhook we never received, most
- * likely — it is re-verified against Dodo before the answer is given, so a
- * missed delivery cannot leave someone on Pro indefinitely. A Dodo outage
- * falls back to the stored answer rather than cutting off a paying customer.
+ * Normally one indexed read. Twice it becomes more than that, and both are
+ * about the same thing — the database has believed something for too long
+ * without checking:
+ *
+ *   - A customer id with no live subscription behind it. Somebody may have paid
+ *     and had the webhook go missing, so Dodo is asked outright. See `reconcile`.
+ *   - An "active" older than an hour, or one whose paid period ended days ago.
+ *     Re-read from Dodo before the answer is given.
+ *
+ * A Dodo outage falls back to the stored answer rather than cutting off a
+ * paying customer, and retries on a floor rather than on every request.
  */
 export async function hasPro(userId: string): Promise<boolean> {
   let doc = await getBilling(userId);
@@ -190,7 +240,11 @@ export async function hasPro(userId: string): Promise<boolean> {
      indistinguishable from here and only one of them is an emergency, so ask
      Dodo which it was. Costs nothing for anyone who has never opened checkout,
      because they have no customer id to ask about. */
-  if (doc.customerId && !isPro(doc.status) && mayReconcile(userId)) {
+  if (
+    doc.customerId &&
+    !isPro(doc.status) &&
+    throttle(`reconcile:${userId}`, RECONCILE_EVERY)
+  ) {
     try {
       const recovered = await reconcile(userId, doc.customerId);
       if (recovered) doc = { ...doc, ...recovered };
@@ -201,23 +255,49 @@ export async function hasPro(userId: string): Promise<boolean> {
     }
   }
 
-  const stale =
-    isPro(doc.status) &&
-    doc.currentPeriodEnd !== null &&
-    Date.now() - doc.currentPeriodEnd.getTime() > STALE_MS;
+  /* A stored "active" is a claim about the present, written in the past, and it
+     can stop being true without anything on this side changing.
 
-  if (stale && doc.subscriptionId) {
+     Two ways, and neither leaves a row that looks wrong from here. A renewal is
+     declined. Or — the one that actually happened — somebody on monthly asks to
+     move to yearly, Dodo switches the product straight away and charges the
+     difference afterwards, and the card fails. The subscription is now yearly,
+     the row reads `active`, and the next billing date is twelve months out.
+
+     Which is exactly why the old rule could not catch it: it only re-checked
+     once the paid period was three days gone, and an upgrade pushes that date
+     into next year. A failed upgrade bought a year of Pro. Dodo does send a
+     webhook for it, but webhooks are the part of this system that has already
+     failed in production, so they cannot be the only thing standing here. */
+  const now = Date.now();
+
+  const unverified =
+    isPro(doc.status) &&
+    doc.subscriptionId !== null &&
+    (now - (doc.updatedAt?.getTime() ?? 0) > REVERIFY_EVERY ||
+      (doc.currentPeriodEnd !== null &&
+        now - doc.currentPeriodEnd.getTime() > STALE_MS));
+
+  if (unverified && throttle(`verify:${userId}`, RETRY_FLOOR)) {
     try {
-      const fresh = await syncSubscription(doc.subscriptionId);
-      if (fresh) return isPro(fresh.snapshot.status) && fresh.snapshot.plan !== null;
+      const fresh = await syncSubscription(doc.subscriptionId!);
+      /* Merged rather than returned, because a subscription that has stopped
+         being live is not the end of the question — see below. */
+      if (fresh) doc = { ...doc, ...fresh.snapshot };
     } catch (error) {
-      console.error("[billing] could not re-verify a stale subscription", error);
+      /* Dodo being unreachable is not a reason to cut off someone who pays, so
+         the stored answer stands — but only until the floor above lets us ask
+         again, rather than for the rest of the period. */
+      console.error("[billing] could not re-verify a subscription", error);
     }
   }
 
   /* A live subscription to something that is not one of our two products is
      not Pro, whatever it says. */
-  return isPro(doc.status) && doc.plan !== null;
+  if (isPro(doc.status) && doc.plan !== null) return true;
+
+  /* No live subscription — but possibly time already paid for. */
+  return withinPaidPeriod(doc);
 }
 
 /** The billing state as the dashboard renders it. Never used for gating. */
@@ -236,12 +316,24 @@ export async function subscriptionView(
     getUsage(userId),
   ]);
 
+  /* Pro, but not because of a live subscription — the receipt is carrying
+     them. The card must say what they actually have, which is the plan they
+     last paid for, running out on the date that money covered. Showing the
+     yearly they tried to move to would be a lie, and showing "Free" while the
+     product still works would be a different one. */
+  const carried = pro && doc !== null && !isPro(doc.status) && withinPaidPeriod(doc);
+
   return {
     pro,
-    plan: doc?.plan ?? null,
+    plan: carried ? doc.paidPlan : (doc?.plan ?? null),
     status: doc?.status ?? null,
-    cancelAtPeriodEnd: doc?.cancelAtPeriodEnd ?? false,
-    currentPeriodEnd: doc?.currentPeriodEnd?.toISOString() ?? null,
+    /* True either way here: a carried period ends on its date and does not
+       renew, which is what this flag means to everything that reads it. */
+    cancelAtPeriodEnd: carried ? true : (doc?.cancelAtPeriodEnd ?? false),
+    currentPeriodEnd: carried
+      ? (doc.paidThrough?.toISOString() ?? null)
+      : (doc?.currentPeriodEnd?.toISOString() ?? null),
+    paymentIssue: carried,
     startedAt: doc?.startedAt?.toISOString() ?? null,
     freeScansUsed: usage.scansUsed,
     freeScansLimit: FREE_SCAN_LIMIT,
@@ -335,6 +427,24 @@ export async function startCheckout(input: {
   return session.checkout_url;
 }
 
+/**
+ * Notes down what this account has already paid for, before changing it.
+ *
+ * Only ever called with a row that is live and has time left on it, so what
+ * gets stored is a period somebody was genuinely billed for — never a guess,
+ * and never something a failed payment could have invented.
+ */
+async function keepReceipt(
+  userId: string,
+  doc: { plan: PlanKey | null; status: SubscriptionStatus | null; currentPeriodEnd: Date | null },
+) {
+  if (!doc.plan || !doc.currentPeriodEnd) return;
+  if (!isPro(doc.status)) return;
+  if (doc.currentPeriodEnd.getTime() <= Date.now()) return;
+
+  await rememberPaidPeriod(userId, doc.plan, doc.currentPeriodEnd);
+}
+
 /** The subscription this account owns, or an error. Never taken from input. */
 async function ownedSubscription(userId: string) {
   assertConfigured();
@@ -370,6 +480,12 @@ export async function switchPlan(userId: string, plan: PlanKey) {
 
   const upgrade = plan === "yearly";
 
+  /* Written before Dodo is touched, because afterwards it cannot be recovered:
+     the subscription will describe the new plan and the new billing date, and
+     the period this account actually paid for will exist nowhere. If the switch
+     fails, this is what keeps them on what they bought. */
+  await keepReceipt(userId, doc);
+
   await changeSubscriptionPlan(doc.subscriptionId!, {
     productId: productIdFor(plan)!,
     prorationBillingMode: upgrade ? "prorated_immediately" : "do_not_bill",
@@ -378,7 +494,14 @@ export async function switchPlan(userId: string, plan: PlanKey) {
 
   /* Read the result back rather than assuming it: a downgrade scheduled for
      the next billing date leaves the current plan in place, and the UI has to
-     say so accurately. */
+     say so accurately.
+
+     What this read cannot tell us is whether the upgrade was paid for. Dodo
+     moves the subscription onto the new product first and settles the
+     difference after, so for a little while a declined card and a good one look
+     identical from here — `active`, on yearly, billing again next year. That is
+     not something this function can close; it is closed by `hasPro` asking
+     again an hour later, and by the payment-failure webhook if it lands. */
   const synced = await syncSubscription(doc.subscriptionId!);
   return { scheduled: !upgrade, view: synced?.snapshot ?? null };
 }
@@ -389,6 +512,11 @@ export async function switchPlan(userId: string, plan: PlanKey) {
  */
 export async function cancelSubscription(userId: string) {
   const doc = await ownedSubscription(userId);
+
+  /* Dodo keeps a cancelled subscription `active` until its last day, so this is
+     belt and braces — but it is the same promise, and it should not depend on
+     one provider's choice of status. */
+  await keepReceipt(userId, doc);
 
   await patchSubscription(doc.subscriptionId!, {
     cancel_at_next_billing_date: true,

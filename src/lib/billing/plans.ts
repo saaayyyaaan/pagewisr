@@ -81,6 +81,13 @@ export type SubscriptionView = {
   cancelAtPeriodEnd: boolean;
   /** ISO strings: this crosses JSON. */
   currentPeriodEnd: string | null;
+  /**
+   * Pro is running on time already paid for rather than a live subscription —
+   * a plan change whose payment was declined, most often. `plan` and
+   * `currentPeriodEnd` describe that paid period, not the broken subscription,
+   * and `status` still shows what Dodo says so the reason is visible.
+   */
+  paymentIssue: boolean;
   startedAt: string | null;
   /** The free allowance, so the dashboard can show what is left of it. */
   freeScansUsed: number;

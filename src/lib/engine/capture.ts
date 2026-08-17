@@ -82,6 +82,35 @@ const SERVERLESS = Boolean(
 );
 
 /**
+ * Convincing `@sparticuz/chromium` that it is somewhere it recognises.
+ *
+ * The package ships Chromium *and* the shared libraries Chromium links against
+ * — but it only unpacks the libraries when it thinks it is on Amazon Linux
+ * 2023, and the way it decides is by looking for `AWS_EXECUTION_ENV`,
+ * `AWS_LAMBDA_JS_RUNTIME`, `CODEBUILD_BUILD_IMAGE` or `VERCEL`. Cloud Run sets
+ * none of them, so it unpacked the browser and skipped everything the browser
+ * needs — which is why Chromium started and was dead a moment later with
+ * `libnspr4.so: cannot open shared object file`.
+ *
+ * The same test also gates the call that puts that directory on
+ * `LD_LIBRARY_PATH` and points `FONTCONFIG_PATH` at the unpacked fonts, so a
+ * page with no libraries would have had no text either.
+ *
+ * Nothing else is behind the flag, and the libraries are built against glibc
+ * 2.34 while Cloud Run's image carries 2.35 — newer, and backwards compatible,
+ * so they load. It is read at import time, so it has to be set before the
+ * import below rather than inside `launch()`.
+ */
+if (
+  SERVERLESS &&
+  !process.env.AWS_EXECUTION_ENV &&
+  !process.env.AWS_LAMBDA_JS_RUNTIME &&
+  !process.env.VERCEL
+) {
+  process.env.AWS_EXECUTION_ENV = "AWS_Lambda_nodejs22.x";
+}
+
+/**
  * A browser, from wherever one can be had.
  *
  * Three ways, best first:
@@ -111,7 +140,7 @@ async function launch(): Promise<Browser> {
     const { default: packed } = await import("@sparticuz/chromium");
 
     return await chromium.launch({
-      args: packed.args,
+      args: [...packed.args, "--no-sandbox", "--disable-setuid-sandbox"],
       executablePath: await packed.executablePath(),
       headless: true,
     });

@@ -10,6 +10,7 @@ import {
   Loader2,
   RotateCcw,
   ShieldCheck,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { EASE } from "@/components/analyze/kit";
@@ -250,6 +251,29 @@ export function SubscriptionManager() {
         </p>
       )}
 
+      {/* Said before the card rather than inside it: somebody whose payment
+          failed should not have to work out why the plan looks different. */}
+      {s?.paymentIssue && (
+        <motion.p
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: EASE }}
+          className="hair mb-3 flex items-start gap-2.5 rounded-[10px] bg-white px-4 py-3 text-[13px] leading-[1.55] text-ink"
+        >
+          <TriangleAlert
+            className="mt-[3px] size-3.5 shrink-0 text-orange"
+            strokeWidth={2.2}
+          />
+          <span>
+            That payment did not go through, so the plan change did not
+            complete. Nothing has been taken away — you keep the{" "}
+            {plan ? PLANS[plan].label.toLowerCase() : "plan"} you already paid
+            for until {ends ?? "it runs out"}. Update your card to carry on
+            after that.
+          </span>
+        </motion.p>
+      )}
+
       {s && !s.billingReady && (
         <p className="hair mb-3 rounded-[10px] bg-white px-4 py-3 text-[13px] leading-[1.5] text-graphite">
           Payments are not configured on this deployment, so upgrading is
@@ -283,11 +307,13 @@ export function SubscriptionManager() {
               )}
             >
               {pro
-                ? s?.cancelAtPeriodEnd
-                  ? `Cancelled. Pro stays on until ${ends ?? "the end of the period"}, then this account returns to the free plan.`
-                  : ends
-                    ? `Renews on ${ends}.`
-                    : "Active."
+                ? s?.paymentIssue
+                  ? `The period you have paid for runs to ${ends ?? "the end of the month"}. It will not renew until the payment is sorted out.`
+                  : s?.cancelAtPeriodEnd
+                    ? `Cancelled. Pro stays on until ${ends ?? "the end of the period"}, then this account returns to the free plan.`
+                    : ends
+                      ? `Renews on ${ends}.`
+                      : "Active."
                 : "One website and one scan, free forever. Pro re-scans as often as you ship and keeps every run to compare."}
             </p>
           </div>
@@ -359,67 +385,98 @@ export function SubscriptionManager() {
             transition={{ duration: 0.5, ease: EASE, delay: 0.45 }}
             className="mt-8 flex flex-wrap items-center gap-2 border-t border-white/12 pt-7"
           >
-            <Action
-              onClick={() => switchTo(other)}
-              busy={busy === `switch:${other}`}
-              disabled={Boolean(busy)}
-              tone="light"
-              icon={<ArrowUpRight className="size-3.5" strokeWidth={2} />}
-            >
-              {other === "yearly"
-                ? "Switch to yearly — $99.99"
-                : "Switch to monthly — $9.99"}
-            </Action>
-
-            <Action
-              onClick={portal}
-              busy={busy === "portal"}
-              disabled={Boolean(busy)}
-              tone="ghost-light"
-              icon={<CreditCard className="size-3.5" strokeWidth={1.8} />}
-            >
-              Invoices & payment method
-            </Action>
-
-            {s?.cancelAtPeriodEnd ? (
-              <Action
-                onClick={resume}
-                busy={busy === "resume"}
-                disabled={Boolean(busy)}
-                tone="ghost-light"
-                icon={<RotateCcw className="size-3.5" strokeWidth={2} />}
-              >
-                Keep my subscription
-              </Action>
-            ) : confirming ? (
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-[12.5px] text-white/55">
-                  Cancel at the end of the period?
-                </span>
+            {s?.paymentIssue ? (
+              /* There is no live subscription behind this — only paid time.
+                 Switching plans and cancelling both need one and would come
+                 back as an error, so neither is offered. Fixing the card and
+                 subscribing again are the two things that actually work. */
+              <>
                 <Action
-                  onClick={cancel}
-                  busy={busy === "cancel"}
+                  onClick={portal}
+                  busy={busy === "portal"}
                   disabled={Boolean(busy)}
-                  tone="orange"
+                  tone="light"
+                  icon={<CreditCard className="size-3.5" strokeWidth={1.8} />}
                 >
-                  Yes, cancel
+                  Update payment method
                 </Action>
-                <Action
-                  onClick={() => setConfirming(false)}
-                  tone="ghost-light"
-                  disabled={Boolean(busy)}
-                >
-                  Keep it
-                </Action>
-              </span>
+                {plan && (
+                  <Action
+                    onClick={() => upgrade(plan)}
+                    busy={busy === `upgrade:${plan}`}
+                    disabled={Boolean(busy)}
+                    tone="ghost-light"
+                    icon={<RotateCcw className="size-3.5" strokeWidth={2} />}
+                  >
+                    Start {PLANS[plan].label.toLowerCase()} again
+                  </Action>
+                )}
+              </>
             ) : (
-              <Action
-                onClick={() => setConfirming(true)}
-                tone="ghost-light"
-                disabled={Boolean(busy)}
-              >
-                Cancel subscription
-              </Action>
+              <>
+                <Action
+                  onClick={() => switchTo(other)}
+                  busy={busy === `switch:${other}`}
+                  disabled={Boolean(busy)}
+                  tone="light"
+                  icon={<ArrowUpRight className="size-3.5" strokeWidth={2} />}
+                >
+                  {other === "yearly"
+                    ? "Switch to yearly — $99.99"
+                    : "Switch to monthly — $9.99"}
+                </Action>
+
+                <Action
+                  onClick={portal}
+                  busy={busy === "portal"}
+                  disabled={Boolean(busy)}
+                  tone="ghost-light"
+                  icon={<CreditCard className="size-3.5" strokeWidth={1.8} />}
+                >
+                  Invoices & payment method
+                </Action>
+
+                {s?.cancelAtPeriodEnd ? (
+                  <Action
+                    onClick={resume}
+                    busy={busy === "resume"}
+                    disabled={Boolean(busy)}
+                    tone="ghost-light"
+                    icon={<RotateCcw className="size-3.5" strokeWidth={2} />}
+                  >
+                    Keep my subscription
+                  </Action>
+                ) : confirming ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-[12.5px] text-white/55">
+                      Cancel at the end of the period?
+                    </span>
+                    <Action
+                      onClick={cancel}
+                      busy={busy === "cancel"}
+                      disabled={Boolean(busy)}
+                      tone="orange"
+                    >
+                      Yes, cancel
+                    </Action>
+                    <Action
+                      onClick={() => setConfirming(false)}
+                      tone="ghost-light"
+                      disabled={Boolean(busy)}
+                    >
+                      Keep it
+                    </Action>
+                  </span>
+                ) : (
+                  <Action
+                    onClick={() => setConfirming(true)}
+                    tone="ghost-light"
+                    disabled={Boolean(busy)}
+                  >
+                    Cancel subscription
+                  </Action>
+                )}
+              </>
             )}
           </motion.div>
         )}

@@ -203,7 +203,9 @@ export function Nav({
                       type="button"
                       onClick={() => {
                         setOpen(false);
-                        auth.open({ next: "/analyze" });
+                        /* No `next`: signing in from the nav lands on the
+                           dashboard, like every other plain sign-in. */
+                        auth.open();
                       }}
                       className="inline-flex h-10 items-center rounded-[8px] bg-orange px-5 text-[13px] font-medium text-white"
                     >
@@ -213,7 +215,7 @@ export function Nav({
                       type="button"
                       onClick={() => {
                         setOpen(false);
-                        auth.open({ intent: "signup", next: "/analyze" });
+                        auth.open({ intent: "signup" });
                       }}
                       className="inline-flex h-10 items-center rounded-[8px] border border-white/20 px-5 text-[13px] font-medium text-white"
                     >
