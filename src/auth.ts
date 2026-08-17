@@ -54,6 +54,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       return session;
     },
+    redirect({ url, baseUrl }) {
+      if (url.startsWith("/")) {
+        return `${baseUrl}${url}`;
+      }
+      try {
+        const parsed = new URL(url);
+        if (
+          parsed.hostname === "pagewisr.com" ||
+          parsed.hostname === "www.pagewisr.com" ||
+          parsed.hostname.endsWith(".pagewisr.com") ||
+          parsed.hostname === "localhost"
+        ) {
+          return url;
+        }
+      } catch {
+        // fallback
+      }
+      return baseUrl;
+    },
   },
   trustHost: true,
 });
