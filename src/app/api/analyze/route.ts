@@ -11,6 +11,8 @@ import { hostOf, insertScan } from "@/lib/db/scans";
 import { putScreenshot } from "@/lib/r2";
 import { hasPro } from "@/lib/billing/service";
 import { releaseFreeScan, reserveFreeScan } from "@/lib/db/usage";
+import { publishEntry } from "@/lib/db/community";
+import { resolveFavicon } from "@/lib/engine/favicon";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -19,6 +21,8 @@ type Body = {
   url?: string;
   goal?: string;
   audience?: string;
+  /** The visitor's answer to "list this in the community?", asked up front. */
+  publish?: boolean;
 };
 
 /**
@@ -39,6 +43,7 @@ async function persist(
   userId: string | null,
   evaluation: Evaluation,
   evidence: PageEvidence | null,
+  options: { favicon: string | null; publish: boolean },
 ): Promise<string | null> {
   if (!userId || !evidence) return null;
 
@@ -59,15 +64,23 @@ async function persist(
       mobile: evidence.mobile ? { ...evidence.mobile, screenshot: null } : null,
     };
 
-    return await insertScan({
+    const host = hostOf(url);
+    const at = new Date();
+
+    const scanId = await insertScan({
       userId,
-      host: hostOf(url),
+      host,
       url,
-      at: new Date(),
+      at,
+      favicon: options.favicon,
+      /* Listing a site makes its report public — the ranking links to it. */
+      shared: options.publish,
+      listed: options.publish,
+      sharedAt: options.publish ? at : null,
       overallScore: evaluation.overallScore ?? 0,
       scores: evaluation.scores,
       health: evidence.health ?? null,
-      name: evaluation.website?.name || hostOf(url),
+      name: evaluation.website?.name || host,
       category: evaluation.website?.category || "—",
       biggestProblem: evaluation.verdict?.biggestProblem ?? "",
       summary: evaluation.verdict?.summary ?? "",
@@ -78,6 +91,34 @@ async function persist(
       evaluation,
       evidence: stored,
     });
+
+    /* The ranking is updated from the stored run, so what the community shows
+       is exactly what the shared report says. A listing that cannot be
+       written — somebody else already owns that host — never fails the
+       scan; the report itself is unaffected. */
+    if (options.publish) {
+      try {
+        await publishEntry({
+          host,
+          url,
+          name: evaluation.website?.name || host,
+          category: evaluation.website?.category || "—",
+          favicon: options.favicon,
+          userId,
+          overallScore: evaluation.overallScore ?? 0,
+          scores: evaluation.scores,
+          summary: evaluation.verdict?.summary ?? "",
+          biggestProblem: evaluation.verdict?.biggestProblem ?? "",
+          scanId,
+          shotKey: screenshotKey,
+          at,
+        });
+      } catch (error) {
+        console.error("[analyze] could not list the site", error);
+      }
+    }
+
+    return scanId;
   } catch (error) {
     console.error("[analyze] could not store the scan", error);
     return null;
@@ -158,6 +199,9 @@ export async function POST(request: Request) {
     reserved = true;
   }
 
+  /* Consent, not a default we assumed: the form asks before it runs. */
+  const publish = body.publish === true;
+
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -185,6 +229,20 @@ export async function POST(request: Request) {
           /* the stream is already closed */
         }
       }, 4000);
+
+      /**
+       * The site's icon, fetched before the analysis begins.
+       *
+       * Every list this scan can end up in — the community ranking, the share
+       * card, the dashboard — is a row of small marks, so the icon is
+       * resolved once, here, and stored with the run rather than guessed at
+       * render time. It sits inside the stream, after the heartbeat has
+       * started, so a slow icon host delays neither the first byte nor the
+       * connection — and it never fails a run: the worst case is a generic
+       * mark.
+       */
+      const favicon = await resolveFavicon(url).catch(() => null);
+      send({ type: "favicon", favicon });
 
       /* A reserved scan is only spent once a report actually exists. A
          capture that fell over gives the allowance back. */
@@ -219,8 +277,11 @@ export async function POST(request: Request) {
         /* Saved here rather than posted back by the browser: the evidence is
            already in this process, and shipping several megabytes of
            screenshots back up the wire to store them would be absurd. */
-        const savedId = await persist(userId, evaluation, evidence);
-        if (savedId) send({ type: "saved", id: savedId });
+        const savedId = await persist(userId, evaluation, evidence, {
+          favicon,
+          publish,
+        });
+        if (savedId) send({ type: "saved", id: savedId, listed: publish });
       } catch (error) {
         send({
           type: "error",

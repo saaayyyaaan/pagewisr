@@ -38,6 +38,21 @@ export type ScanDoc = {
   screenshotKey: string | null;
   mobileScreenshotKey: string | null;
 
+  /** Absolute URL of the site's icon, resolved before the analysis ran. */
+  favicon?: string | null;
+
+  /**
+   * Sharing, which the visitor chooses rather than inherits.
+   *
+   * `shared` opens the report at /r/<id> to anyone with the link. `listed`
+   * additionally puts the site in the public community ranking. They are
+   * separate on purpose: a link you hand to a colleague is not the same as a
+   * leaderboard entry.
+   */
+  shared?: boolean;
+  listed?: boolean;
+  sharedAt?: Date | null;
+
   evaluation: Evaluation;
   evidence: PageEvidence;
 };
@@ -56,6 +71,11 @@ async function ensureIndexes() {
   await Promise.all([
     c.createIndex({ userId: 1, at: -1 }),
     c.createIndex({ userId: 1, host: 1, at: -1 }),
+    /* Public reads: one lookup by id, and the screenshot proxy's check that a
+       key belongs to a report someone chose to share. */
+    c.createIndex({ shared: 1 }),
+    c.createIndex({ screenshotKey: 1 }),
+    c.createIndex({ mobileScreenshotKey: 1 }),
   ]);
   indexed = true;
 }
@@ -130,6 +150,80 @@ export async function getScan(userId: string, id: string) {
   const doc = await c.findOne({ _id: new ObjectId(id), userId });
   if (!doc) return null;
   return { ...doc, id: String(doc._id), _id: undefined };
+}
+
+/* ---------------------------------------------------------------------- */
+/* Sharing                                                                 */
+/* ---------------------------------------------------------------------- */
+
+/**
+ * A shared report, read without a session.
+ *
+ * The id is the only credential, and it is only a credential because the
+ * owner turned sharing on — an id alone opens nothing until then.
+ */
+export async function getSharedScan(id: string) {
+  if (!ObjectId.isValid(id)) return null;
+  const c = await collection();
+  const doc = await c.findOne({ _id: new ObjectId(id), shared: true });
+  if (!doc) return null;
+  return { ...doc, id: String(doc._id), _id: undefined };
+}
+
+/** Turns the link on or off, and says what the report now is. */
+export async function setScanShared(
+  userId: string,
+  id: string,
+  shared: boolean,
+) {
+  if (!ObjectId.isValid(id)) return null;
+  const c = await collection();
+
+  const res = await c.findOneAndUpdate(
+    { _id: new ObjectId(id), userId },
+    {
+      $set: {
+        shared,
+        sharedAt: shared ? new Date() : null,
+        /* A report that is not shared cannot be listed either: the community
+           entry links straight to it. */
+        ...(shared ? {} : { listed: false }),
+      },
+    },
+    { returnDocument: "after", projection: { evaluation: 0, evidence: 0 } },
+  );
+  return res ? summarise(res as ScanDoc) : null;
+}
+
+/** Marks the run that a community entry points at. */
+export async function setScanListed(
+  userId: string,
+  id: string,
+  listed: boolean,
+) {
+  if (!ObjectId.isValid(id)) return null;
+  const c = await collection();
+
+  const res = await c.findOneAndUpdate(
+    { _id: new ObjectId(id), userId },
+    /* Listing implies a public report — the ranking links to it. */
+    { $set: listed ? { listed: true, shared: true, sharedAt: new Date() } : { listed: false } },
+    { returnDocument: "after", projection: { evaluation: 0, evidence: 0 } },
+  );
+  return res ? summarise(res as ScanDoc) : null;
+}
+
+/** Whether a screenshot key belongs to a report that is public. */
+export async function isPublicShotKey(key: string) {
+  const c = await collection();
+  const doc = await c.findOne(
+    {
+      shared: true,
+      $or: [{ screenshotKey: key }, { mobileScreenshotKey: key }],
+    },
+    { projection: { _id: 1 } },
+  );
+  return Boolean(doc);
 }
 
 export async function deleteScan(userId: string, id: string) {

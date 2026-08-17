@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { CreditCard, LayoutGrid, LogOut, Sparkles } from "lucide-react";
+import { CreditCard, LayoutGrid, LogOut, ScanLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -116,7 +116,7 @@ export function AccountMenu({
               <Item href="/dashboard" icon={<LayoutGrid className="size-3.5" strokeWidth={2} />}>
                 Dashboard
               </Item>
-              <Item href="/analyze" icon={<Sparkles className="size-3.5" strokeWidth={2} />}>
+              <Item href="/analyze" icon={<ScanLine className="size-3.5" strokeWidth={2} />}>
                 New analysis
               </Item>
               <Item

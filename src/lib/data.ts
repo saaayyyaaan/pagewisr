@@ -6,13 +6,53 @@ import { SHOW_PRICING } from "@/lib/flags";
 
 type NavLink = { label: string; href: string };
 
+/* ------------------------------------------------------------------ */
+/* The site itself                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One place for the details that appear on half a dozen pages.
+ *
+ * The email, the two X accounts and the date the policies were last touched
+ * are quoted in the footer, the about page, the contact page and both legal
+ * pages. Written once so they cannot disagree with each other.
+ */
+export const site = {
+  email: "sayan@pagewisr.com",
+  x: "https://x.com/pagewisrdotcom",
+  xHandle: "@pagewisrdotcom",
+  founder: {
+    name: "Sayan",
+    role: "Founder and developer",
+    x: "https://x.com/saaayyyaaan",
+    handle: "@saaayyyaaan",
+    /* Sits in /public. */
+    avatar: "/sayan.jpg",
+  },
+  /* Shown at the top of the privacy and refund pages. */
+  updated: "17 August 2026",
+};
+
+/**
+ * The promise, in one line.
+ *
+ * The hero says it as a headline and the footer says it again at the bottom
+ * of every page. Same words both times, on purpose: a tagline that changes
+ * shape between the first screen and the last is not a tagline.
+ */
+export const tagline = "Know what your website is costing you.";
+
+export const taglineSub =
+  "People decide in seconds and leave without telling you why. PageWisr tells you — and tells you what to fix first.";
+
 /* Written out in full and filtered once, so the pricing entry keeps its place
    in the order for whenever it comes back. */
 const allNavLinks: NavLink[] = [
   { label: "Analyze", href: "/analyze" },
   { label: "Dashboard", href: "/dashboard" },
   { label: "How it works", href: "/#audit" },
-  { label: "Community", href: "/#community" },
+  /* The real ranking, not the teaser section on the landing page. */
+  { label: "Community", href: "/community" },
   { label: "Pricing", href: "/#pricing" },
 ];
 
@@ -363,13 +403,25 @@ export const faqs = [
 /* Footer                                                              */
 /* ------------------------------------------------------------------ */
 
-export const footerColumns = [
+/**
+ * Every link here goes somewhere real.
+ *
+ * The anchors point at sections that exist on the landing page, the routes
+ * point at pages that exist, and anything leaving the site is marked so the
+ * footer can open it in a new tab. There is no `#` placeholder: a link that
+ * does nothing costs more trust than a column with fewer entries.
+ */
+export const footerColumns: {
+  title: string;
+  links: { label: string; href: string; external?: boolean }[];
+}[] = [
   {
     title: "Product",
     links: [
       { label: "Analyze", href: "/analyze" },
       { label: "How it works", href: "/#audit" },
-      { label: "Community", href: "/#community" },
+      { label: "Community", href: "/community" },
+      { label: "Dashboard", href: "/dashboard" },
       ...(SHOW_PRICING ? [{ label: "Pricing", href: "/#pricing" }] : []),
     ],
   },
@@ -378,23 +430,23 @@ export const footerColumns = [
     links: [
       { label: "Methodology", href: "/#audit" },
       { label: "Guides", href: "/#implementation" },
+      { label: "FAQ", href: "/#faq" },
     ],
   },
   {
     title: "Company",
     links: [
-      { label: "About", href: "/#community" },
-      { label: "Contact", href: "/#cta" },
-      { label: "Privacy", href: "#" },
-      { label: "Terms", href: "#" },
+      { label: "About", href: "/about" },
+      { label: "Contact", href: "/contact" },
+      { label: "Privacy", href: "/privacy" },
+      { label: "Refunds", href: "/refunds" },
     ],
   },
   {
     title: "Social",
     links: [
-      { label: "X", href: "#" },
-      { label: "GitHub", href: "#" },
-      { label: "LinkedIn", href: "#" },
+      { label: "X", href: site.x, external: true },
+      { label: "Email", href: `mailto:${site.email}`, external: true },
     ],
   },
 ];

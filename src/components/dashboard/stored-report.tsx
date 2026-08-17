@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, RotateCcw } from "lucide-react";
 import { Report } from "@/components/analyze/report";
+import { ShareBar } from "@/components/share/share-bar";
 import { EmptyState } from "@/components/dashboard/shell";
 import { when } from "@/components/dashboard/bits";
 import { useScan } from "@/lib/scans-client";
@@ -63,6 +64,17 @@ export function StoredReport({ id }: { id: string }) {
           Scan again
         </Link>
       </div>
+
+      {/* The owner's copy: both switches, and every way to pass it on. */}
+      <ShareBar
+        id={id}
+        host={scan.host}
+        score={scan.overallScore}
+        shared={scan.shared}
+        listed={scan.listed}
+        owner
+        className="mb-3"
+      />
 
       <Report
         evaluation={scan.evaluation}

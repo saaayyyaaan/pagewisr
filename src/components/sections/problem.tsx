@@ -42,9 +42,10 @@ export function Problem() {
           <div className="flex items-end lg:col-span-3">
             <Reveal delay={0.15}>
               <p className="measure-sm text-[13.5px] leading-[1.55] text-graphite">
-                A polished interface can still have weak positioning, unclear
-                messaging, poor conversion flow, or technical issues that
-                quietly cost you users.
+                Your friends will tell you it looks nice. PageWisr will tell you
+                the message is vague, the button is asking too much and the
+                proof is missing — because those are the things quietly costing
+                you customers.
               </p>
             </Reveal>
           </div>

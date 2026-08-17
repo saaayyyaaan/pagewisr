@@ -75,10 +75,17 @@ export function Community() {
               </Reveal>
               <Reveal delay={0.25}>
                 {/* Points at the product, not at an anchor further down the
-                    same page. You cannot rank without a score. */}
-                <Button href="/analyze" variant="orange">
-                  Get your score
-                </Button>
+                    same page. You cannot rank without a score — and the
+                    ranking itself is one click away for anyone who would
+                    rather look before they scan. */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button href="/analyze" variant="orange">
+                    Get your score
+                  </Button>
+                  <Button href="/community" variant="outline-light">
+                    Browse the community
+                  </Button>
+                </div>
               </Reveal>
             </div>
           </div>

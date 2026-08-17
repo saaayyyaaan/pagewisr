@@ -11,7 +11,7 @@ export function Faq() {
   const [open, setOpen] = useState<number | null>(0);
 
   return (
-    <section className="bg-offwhite py-20 md:py-28">
+    <section id="faq" className="bg-offwhite py-20 md:py-28">
       <div className="shell grid gap-y-10 lg:grid-cols-12 lg:gap-x-10">
         <div className="lg:col-span-4">
           <div className="lg:sticky lg:top-32">

@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   ArrowUp,
+  Check,
   Loader2,
   Plus,
   RotateCcw,
@@ -14,6 +15,7 @@ import { Label, Tick } from "@/components/ui/marks";
 import { Reveal, RevealLines, Stagger, StaggerItem } from "@/components/ui/reveal";
 import { ShaderBackdrop } from "@/components/ui/shader-backdrop";
 import { Report } from "@/components/analyze/report";
+import { ShareBar } from "@/components/share/share-bar";
 import {
   CaptureVisual,
   DesignVisual,
@@ -209,6 +211,16 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
   const [lastEvent, setLastEvent] = useState<number | null>(null);
   /* Set once the server has stored this run, so we can link to it. */
   const [savedId, setSavedId] = useState<string | null>(null);
+  /**
+   * Whether this scan joins the public ranking, asked before it runs rather
+   * than assumed afterwards. On by default because a listing is free exposure
+   * and costs the owner nothing — but it is one click to turn off, and the
+   * server only lists what this flag says.
+   */
+  const [publish, setPublish] = useState(true);
+  const [listed, setListed] = useState(false);
+  /* The site's own icon, resolved by the server before the analysis began. */
+  const [favicon, setFavicon] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const started = useRef(false);
   const liveView = useRef<HTMLDivElement>(null);
@@ -268,6 +280,8 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
       setLastEvent(Date.now());
       setSinceEvent(0);
       setSavedId(null);
+      setListed(false);
+      setFavicon(null);
 
       try {
         let received = 0;
@@ -281,15 +295,22 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
             url: trimmed,
             goal: opts?.goal || undefined,
             audience: opts?.audience || undefined,
+            /* The consent given above the button, sent with the request that
+               acts on it. */
+            publish,
           }),
           controller.signal,
           (line) => {
             const event = JSON.parse(line);
             setLastEvent(Date.now());
             setSinceEvent(0);
-            setSavedId(null);
             /* Padding and heartbeats exist only to keep the stream flowing. */
             if (event.type === "open" || event.type === "ping") return;
+
+            if (event.type === "favicon") {
+              setFavicon((event.favicon as string | null) ?? null);
+              return;
+            }
 
             if (event.type === "progress") {
               const p = event.progress;
@@ -336,6 +357,7 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
               /* The server stored this run against the signed-in account and
                  says where it lives, so the report can be reopened later. */
               setSavedId(event.id as string);
+              setListed(event.listed === true);
             } else if (event.type === "error") {
               setError(event.message);
               setPhase("error");
@@ -349,7 +371,7 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
         setPhase("error");
       }
     },
-    [],
+    [publish],
   );
 
   /* Follow the capture down the page as each new screen arrives. */
@@ -380,6 +402,9 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
     setError(null);
     setErrorCode(null);
     setChars(0);
+    setSavedId(null);
+    setListed(false);
+    setFavicon(null);
   };
 
   /**
@@ -470,6 +495,39 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
                 />
               </button>
             </div>
+
+            {/* Asked before the scan runs, not after it finishes.
+                A listing is free exposure — the ranking links straight to the
+                report, with the site's own icon and address — but it is the
+                owner's call, and the server lists nothing this box does not
+                say yes to. */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={publish}
+              onClick={() => setPublish((v) => !v)}
+              className="group mt-4 flex w-full items-start gap-3 rounded-[10px] border border-white/12 bg-white/[0.04] p-3 text-left transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.07]"
+            >
+              <span
+                className={cn(
+                  "mt-[1px] grid size-[18px] shrink-0 place-items-center rounded-[5px] border transition-colors duration-300",
+                  publish
+                    ? "border-orange bg-orange text-white"
+                    : "border-white/25 text-transparent",
+                )}
+              >
+                <Check className="size-3" strokeWidth={3} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-medium tracking-[-0.01em] text-white">
+                  List my score in the community
+                </span>
+                <span className="block text-[11.5px] leading-[1.45] text-white/45">
+                  Free exposure: your site appears in the public ranking with
+                  its score, icon and link. You can remove it at any time.
+                </span>
+              </span>
+            </button>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-2">
               <span className="t-label text-white/35">Try</span>
@@ -576,6 +634,19 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
 
               <div className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 md:px-5">
                 <span className="flex min-w-0 items-center gap-2.5">
+                  {/* Fetched before the analysis started, so the site is
+                      recognisable from the first second of the wait. */}
+                  {favicon && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={favicon}
+                      alt=""
+                      aria-hidden
+                      width={16}
+                      height={16}
+                      className="size-4 shrink-0 rounded-[4px] object-contain"
+                    />
+                  )}
                   {busy ? (
                     <Loader2
                       className="size-3.5 shrink-0 animate-spin text-orange"
@@ -865,6 +936,19 @@ export function AnalyzeClient({ initialUrl = "" }: { initialUrl?: string }) {
       {/* The measured half of the report needs no model, so show it either way. */}
       {(evaluation || (evidence && phase === "error")) && (
         <div className="shell-wide">
+          {/* Only a stored run can be shared — there is nothing to link to
+              until the server has written it down. */}
+          {savedId && evaluation && (
+            <ShareBar
+              id={savedId}
+              host={target}
+              score={evaluation.overallScore ?? 0}
+              shared={listed}
+              listed={listed}
+              owner
+              className="mb-3"
+            />
+          )}
           <Report evaluation={evaluation} evidence={evidence} />
         </div>
       )}

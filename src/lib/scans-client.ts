@@ -25,6 +25,12 @@ export type ScanSummary = {
   fixes: number;
   screenshotKey: string | null;
   mobileScreenshotKey: string | null;
+  /** The site's icon, resolved before the analysis ran. */
+  favicon?: string | null;
+  /** The link at /r/<id> works. */
+  shared?: boolean;
+  /** The site is in the public community ranking. */
+  listed?: boolean;
 };
 
 export type SiteGroup = {

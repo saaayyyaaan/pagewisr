@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { ArrowRight, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, Plus, ScanLine } from "lucide-react";
 import { EASE } from "@/components/analyze/kit";
 import { type SiteGroup } from "@/lib/scans-client";
 import { cn } from "@/lib/utils";
@@ -189,7 +189,7 @@ export function EmptyState({
     <div className="hair relative overflow-hidden rounded-[14px] bg-white p-8 text-center md:p-14">
       <div className="relative">
         <span className="grid mx-auto size-11 place-items-center rounded-[11px] bg-ink text-white">
-          <Sparkles className="size-5" strokeWidth={1.8} />
+          <ScanLine className="size-5" strokeWidth={1.8} />
         </span>
         <p className="display mt-6 text-[clamp(1.3rem,2.4vw,1.9rem)] text-ink">
           {title}

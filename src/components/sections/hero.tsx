@@ -45,37 +45,50 @@ export function Hero() {
       <ShaderBackdrop />
 
       <div className="shell relative flex flex-col items-center pt-32 text-center md:pt-40">
-        {/* The headline. The second line drops to italic and to grey: the
-            first line is the offer, the second is the cost of ignoring it, and
-            setting them identically made a single flat statement out of two
-            different sentences. */}
-        <h1 className="display mt-2 text-[clamp(2.4rem,6vw,4.75rem)] text-white">
+        {/* The one word people remember this by. It sits above the headline
+            because it is also the warning: nobody should press analyze
+            expecting to be told their site looks nice. */}
+        <motion.p
+          {...rise(0.35, 0.6)}
+          className="hair-light inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-[11.5px] tracking-[-0.01em] text-white/70 backdrop-blur-md"
+        >
+          <span aria-hidden className="size-1.5 rounded-full bg-orange" />
+          Brutally honest feedback on your website
+        </motion.p>
+
+        {/* The headline, and the promise the whole site is built on. The
+            second line drops to italic and to a deeper grey: the first line is
+            the offer, the second is the cost of ignoring it, and setting them
+            identically made a single flat statement out of two different
+            sentences. The same words close the footer. */}
+        <h1 className="display mt-6 text-[clamp(2.4rem,6vw,4.75rem)] text-white">
           <RevealLines
             animateOnMount
             delay={0.55}
             stagger={0.1}
             lines={[
               <span key="1">Know what your website</span>,
-              <span key="2" className="text-white/35 italic">
+              <span key="2" className="text-white/25 italic">
                 is costing you.
               </span>,
             ]}
           />
         </h1>
 
-        {/* What it actually does, in one sentence.
-        
-            "Paste a URL, get a report" described the interaction and not the
-            product — it could have been a speed test. Naming the render, the
-            four things scored and the fixes is what tells a first-time visitor
-            whether this is for them. */}
+        {/* What it actually does, in the words a visitor would use.
+
+            The old line described the machinery — a real browser, four scored
+            categories, a minute. Nobody wants a browser. They want to know why
+            people leave, so the sentence starts there and ends on the one
+            thing they get: what to fix first. */}
         <motion.p
           {...rise(0.85, 0.7)}
-          className="mt-6 max-w-[500px] text-[15.5px] leading-[1.55] text-white/55"
+          className="mt-6 max-w-[520px] text-[15.5px] leading-[1.55] text-white/55"
         >
-          PageWisr opens your page in a real browser, scores its design, copy,
-          conversion and trust, then hands you every fix worth making — in about
-          a minute.
+          People land on your site, decide in seconds, and leave without telling
+          you why. PageWisr reads it the way they do and tells you the truth —
+          scored out of 100, blunt about what is wrong, and specific about what
+          to fix first.
         </motion.p>
 
         {/* one field */}

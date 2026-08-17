@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ShaderBackdrop } from "@/components/ui/shader-backdrop";
 import { Logo } from "@/components/ui/marks";
 import { Reveal } from "@/components/ui/reveal";
-import { footerColumns } from "@/lib/data";
+import { footerColumns, site, tagline, taglineSub } from "@/lib/data";
 
 export function Footer() {
   /* Full bleed to the bottom of the window: the gutter the layout adds would
@@ -18,12 +18,13 @@ export function Footer() {
               <Logo className="size-6 text-white" />
               <span className="display text-[17px]">PageWisr</span>
             </Link>
-            <p className="t-label mt-5 text-white/40">
-              Understand. Improve. Compare.
+
+            {/* The same line the hero opens with. */}
+            <p className="display mt-5 max-w-[16rem] text-[19px] text-white/85">
+              {tagline}
             </p>
-            <p className="measure-sm mt-5 text-[13px] leading-[1.55] text-white/40">
-              Honest, evidence-based website evaluation. No hype, clear answers,
-              better websites.
+            <p className="measure-sm mt-4 text-[13px] leading-[1.55] text-white/40">
+              {taglineSub}
             </p>
           </div>
 
@@ -33,12 +34,26 @@ export function Footer() {
               <ul className="mt-5 space-y-2.5">
                 {col.links.map((l) => (
                   <li key={l.label}>
-                    <Link
-                      href={l.href}
-                      className="link-underline text-[13px] text-white/65 transition-colors hover:text-white"
-                    >
-                      {l.label}
-                    </Link>
+                    {/* Anything that leaves the site is a plain anchor: a mailto
+                        or an x.com URL is not a route, and opening it in the
+                        same tab loses the page somebody was reading. */}
+                    {l.external ? (
+                      <a
+                        href={l.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="link-underline text-[13px] text-white/65 transition-colors hover:text-white"
+                      >
+                        {l.label}
+                      </a>
+                    ) : (
+                      <Link
+                        href={l.href}
+                        className="link-underline text-[13px] text-white/65 transition-colors hover:text-white"
+                      >
+                        {l.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -50,8 +65,22 @@ export function Footer() {
           <p className="t-meta text-white/35">
             © {new Date().getFullYear()} PageWisr. All rights reserved.
           </p>
-          <p className="t-meta text-white/35">
-            Built for people who want the truth about their homepage.
+          <p className="t-meta flex flex-wrap items-center gap-x-4 gap-y-2 text-white/35">
+            <span>
+              Built by{" "}
+              <Link
+                href="/about"
+                className="link-underline text-white/60 transition-colors hover:text-white"
+              >
+                {site.founder.name}
+              </Link>
+            </span>
+            <a
+              href={`mailto:${site.email}`}
+              className="link-underline text-white/60 transition-colors hover:text-white"
+            >
+              {site.email}
+            </a>
           </p>
         </div>
       </div>
