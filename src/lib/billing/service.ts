@@ -6,6 +6,7 @@ import {
   createPortalSession,
   dodoConfigured,
   getSubscription,
+  listSubscriptionsFor,
   patchSubscription,
   planForProduct,
   productIdFor,
@@ -94,6 +95,77 @@ export async function syncSubscription(
 }
 
 /* ---------------------------------------------------------------------- */
+/* Recovery                                                                */
+/* ---------------------------------------------------------------------- */
+
+/**
+ * A payment that this database never heard about.
+ *
+ * The webhook is the normal path and it is the right one — signed, replayed on
+ * failure, authoritative. But it is still a message, and messages get lost. The
+ * endpoint can be pointing at the wrong URL, the signing secret can be the test
+ * one while the payment was live, our own database can be unreachable for the
+ * few minutes the retries span. Every one of those ends the same way: somebody
+ * paid, and the app shows them the free plan.
+ *
+ * So the customer's own subscriptions are read back from Dodo and applied. This
+ * grants nothing a webhook would not have granted — the state still comes from
+ * a `GET` this server made with its own API key, and the browser cannot do
+ * anything here but ask us to look again. It just means a lost message costs a
+ * few seconds instead of a support email and a hand-edited row.
+ */
+async function reconcile(
+  userId: string,
+  customerId: string,
+): Promise<SubscriptionSnapshot | null> {
+  const subs = await listSubscriptionsFor(customerId);
+  if (!subs.length) return null;
+
+  /* The one worth having: ours, and live. Failing that, whatever is newest, so
+     a cancelled or failed subscription is still recorded accurately rather
+     than leaving the account looking as though it never bought anything. */
+  const ours = subs.filter((s) => planForProduct(s.product_id) !== null);
+  const best =
+    ours.find((s) => isPro(s.status)) ??
+    [...ours, ...subs].sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    )[0];
+
+  if (!best) return null;
+
+  const snapshot = snapshotOf(best);
+  await applySubscription(userId, snapshot);
+
+  console.warn(
+    `[billing] recovered subscription ${best.subscription_id} (${best.status}) ` +
+      `for ${userId} — its webhook never landed`,
+  );
+  return snapshot;
+}
+
+/**
+ * How often an account is allowed to ask Dodo that question.
+ *
+ * The dashboard polls every couple of seconds while it waits for a payment to
+ * appear, and an abandoned checkout leaves a customer id behind forever — so
+ * without a limit, one open tab is a permanent stream of API calls. Per
+ * instance rather than shared, which is imprecise and entirely good enough:
+ * the job is to stop a polling loop, not to count.
+ */
+const RECONCILE_EVERY = 20_000;
+const lastLookedFor = new Map<string, number>();
+
+function mayReconcile(userId: string): boolean {
+  const now = Date.now();
+  if (now - (lastLookedFor.get(userId) ?? 0) < RECONCILE_EVERY) return false;
+  /* A cache, not a record. Dropping the lot costs one extra API call each. */
+  if (lastLookedFor.size > 1000) lastLookedFor.clear();
+  lastLookedFor.set(userId, now);
+  return true;
+}
+
+/* ---------------------------------------------------------------------- */
 /* Entitlement                                                             */
 /* ---------------------------------------------------------------------- */
 
@@ -110,8 +182,24 @@ const STALE_MS = 3 * 24 * 60 * 60 * 1000;
  * falls back to the stored answer rather than cutting off a paying customer.
  */
 export async function hasPro(userId: string): Promise<boolean> {
-  const doc = await getBilling(userId);
+  let doc = await getBilling(userId);
   if (!doc) return false;
+
+  /* A customer id with nothing live attached to it means one of two things: an
+     abandoned checkout, or a payment whose webhook never arrived. They are
+     indistinguishable from here and only one of them is an emergency, so ask
+     Dodo which it was. Costs nothing for anyone who has never opened checkout,
+     because they have no customer id to ask about. */
+  if (doc.customerId && !isPro(doc.status) && mayReconcile(userId)) {
+    try {
+      const recovered = await reconcile(userId, doc.customerId);
+      if (recovered) doc = { ...doc, ...recovered };
+    } catch (error) {
+      /* Never let this be the thing that breaks the page. The stored answer is
+         still the stored answer. */
+      console.error("[billing] could not reconcile with Dodo", error);
+    }
+  }
 
   const stale =
     isPro(doc.status) &&
@@ -136,10 +224,16 @@ export async function hasPro(userId: string): Promise<boolean> {
 export async function subscriptionView(
   userId: string,
 ): Promise<SubscriptionView> {
-  const [doc, usage, pro] = await Promise.all([
+  /* `hasPro` first and on its own, because it is the call that may recover a
+     subscription this database had never heard of — and it writes the row. Read
+     in parallel with it and the card would come back saying Pro with no plan,
+     no price and no renewal date, which is a worse thing to show somebody who
+     has just paid than the thing it replaced. */
+  const pro = await hasPro(userId);
+
+  const [doc, usage] = await Promise.all([
     getBilling(userId),
     getUsage(userId),
-    hasPro(userId),
   ]);
 
   return {

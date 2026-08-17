@@ -4,10 +4,14 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
   },
-  /* Playwright resolves its driver and browsers from disk at runtime.
-     Bundling it breaks that, and the failure only shows up as a missing
-     screenshot, so keep it external. */
-  serverExternalPackages: ["playwright-core"],
+  /* Both of these read files from their own package directory at runtime —
+     Playwright looks up its driver and `browsers.json`, and @sparticuz/chromium
+     unpacks a compressed Chromium into /tmp. Bundling either one leaves those
+     files behind, and on Vercel that surfaced as "Cannot find module
+     .../playwright-core/browsers.json" at the moment of the first scan.
+     Listing them here keeps the packages on disk and traced into the
+     deployment instead. */
+  serverExternalPackages: ["playwright-core", "@sparticuz/chromium"],
 
   /* Nothing reads it and it is one more header on every response. */
   poweredByHeader: false,

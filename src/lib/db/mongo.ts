@@ -24,14 +24,6 @@ import { MongoClient, type Db } from "mongodb";
  * everybody, which is the whole point of caching it.
  */
 
-const uri = process.env.MONGODB_URI;
-
-if (!uri) {
-  throw new Error(
-    "MONGODB_URI is missing. Add it to .env.local — see .env.example.",
-  );
-}
-
 declare global {
   var _pagewisrMongo: Promise<MongoClient> | undefined;
 }
@@ -94,7 +86,14 @@ const stale = globalThis._pagewisrMongo;
 if (stale) stale.catch(() => forget(stale));
 
 function connect(): Promise<MongoClient> {
-  const attempt = new MongoClient(uri!, {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    throw new Error(
+      "MONGODB_URI is missing. Add it to .env.local — see .env.example.",
+    );
+  }
+
+  const attempt = new MongoClient(uri, {
     /* A scan document carries a full evaluation, so give writes room. */
     maxPoolSize: 10,
     retryWrites: true,

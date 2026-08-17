@@ -60,7 +60,63 @@ const UA_DESKTOP =
 const UA_MOBILE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1 PageWisrBot/1.0";
 
+/**
+ * Whether we are running somewhere with no browser on the machine and no way
+ * to put one there.
+ *
+ * A serverless function is a read-only filesystem with a few hundred megabytes
+ * of code and nothing else — no Chrome, no apt, nowhere to download to. On top
+ * of that `playwright-core` ships deliberately without browsers, which is the
+ * whole point of the "core" package. So the two launches below that work
+ * perfectly on a laptop both fail there, and they fail late: the first sign is
+ * a 500 from a route that has already spent twenty seconds pretending to work.
+ *
+ * Each of these is set by its host and by nothing else: Lambda, Vercel, and —
+ * `K_SERVICE` — Cloud Run, which also covers Cloud Functions because the second
+ * generation of those is Cloud Run underneath.
+ */
+const SERVERLESS = Boolean(
+  process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.VERCEL ||
+    process.env.K_SERVICE,
+);
+
+/**
+ * A browser, from wherever one can be had.
+ *
+ * Three ways, best first:
+ *
+ *   1. A browser somebody else is running. `BROWSER_WS_ENDPOINT` points at
+ *      Browserless, Browserbase, Steel or a Chrome started by hand, and we
+ *      drive it over the wire. Nothing is bundled, the machine's memory and
+ *      time limits stop applying to the browser, and it is a real Chrome
+ *      rather than a stripped one — which matters, because every site this
+ *      product exists to measure is built for real Chrome.
+ *   2. The Chromium built for Lambda. Compressed into the deployment and
+ *      unpacked into /tmp on the first call, so a cold start pays a few
+ *      seconds before anything is captured.
+ *   3. The Chrome already installed, which is the development case.
+ */
 async function launch(): Promise<Browser> {
+  const remote = process.env.BROWSER_WS_ENDPOINT;
+  if (remote) {
+    /* connectOverCDP rather than connect(): the hosted providers all speak
+       plain Chrome DevTools Protocol, not Playwright's own server protocol. */
+    return await chromium.connectOverCDP(remote);
+  }
+
+  if (SERVERLESS) {
+    /* Imported here rather than at the top of the file so a laptop never
+       loads a 50MB Lambda binary it has no use for. */
+    const { default: packed } = await import("@sparticuz/chromium");
+
+    return await chromium.launch({
+      args: packed.args,
+      executablePath: await packed.executablePath(),
+      headless: true,
+    });
+  }
+
   /* Prefer the Chrome already on the machine so nothing has to be downloaded. */
   try {
     return await chromium.launch({ channel: "chrome", headless: true });

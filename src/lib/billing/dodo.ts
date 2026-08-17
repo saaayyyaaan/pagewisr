@@ -160,6 +160,38 @@ export const getSubscription = (subscriptionId: string) =>
   call<DodoSubscription>(`/subscriptions/${encodeURIComponent(subscriptionId)}`);
 
 /**
+ * GET /subscriptions?customer_id=… — everything this customer has ever bought.
+ *
+ * The recovery path. A webhook is a message that can be lost: the endpoint can
+ * be misconfigured, the signing secret can be the test one while the payment
+ * was live, the database can be unreachable for the thirty seconds the retries
+ * span. When that happens somebody has paid real money and this app has no
+ * record of it, and until there was a way to ask, the only way out was to edit
+ * the database by hand.
+ *
+ * The list endpoints are paginated and the field the array arrives in is not
+ * worth betting a paying customer on, so read it loosely: `items`, `data`, or
+ * a bare array all mean the same thing here.
+ */
+export async function listSubscriptionsFor(
+  customerId: string,
+): Promise<DodoSubscription[]> {
+  const body = await call<unknown>(
+    `/subscriptions?customer_id=${encodeURIComponent(customerId)}&page_size=20`,
+  );
+
+  const rows = Array.isArray(body)
+    ? body
+    : ((body as { items?: unknown[]; data?: unknown[] })?.items ??
+      (body as { data?: unknown[] })?.data ??
+      []);
+
+  return (rows as DodoSubscription[]).filter(
+    (row) => row && typeof row.subscription_id === "string",
+  );
+}
+
+/**
  * POST /subscriptions/{id}/change-plan — monthly ⇄ yearly.
  *
  * An upgrade takes effect immediately and bills the difference; a downgrade
