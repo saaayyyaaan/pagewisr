@@ -46,27 +46,24 @@ export type OnProgress = (event: CaptureProgress) => void;
 const PREVIEW_BUDGET = 2_600_000;
 
 /**
- * How long one band may take to render.
+ * How long one screen may take to photograph.
  *
- * Playwright's default patience for a screenshot is 30 seconds, which the old
- * single render of a whole 12,000px document quietly exceeded on a shared vCPU
- * — and it failed silently into a `null`, so the only symptom was a report with
- * no picture in it. A band is a small fraction of that work, so this is
- * generous rather than hopeful.
+ * Playwright's default patience for a screenshot is 30 seconds, which a render
+ * of a whole tall document quietly exceeded on a shared vCPU — and it failed
+ * silently into a `null`, so the only symptom was a report with no picture in
+ * it. One screen is a small fraction of that work, so this is generous rather
+ * than hopeful.
  */
-const BAND_TIMEOUT = 45_000;
+const BAND_TIMEOUT = 30_000;
 
 /**
- * Document pixels per render.
+ * Hard stop on the band loop, so a runaway document cannot spin forever.
  *
- * Small enough that Chromium rasterises each one quickly and the live view
- * fills in steadily rather than in two enormous jumps; large enough that a tall
- * page does not turn into fifty round trips. Roughly two screens.
+ * A screen at a time, this has to be enough of them to reach MAX_PAGE_HEIGHT:
+ * 32 screens covers 28,800px of desktop and 27,000px of phone. The loop also
+ * stops on its own the moment the page runs out or refuses to scroll.
  */
-const BAND_HEIGHT = 1800;
-
-/** Hard stop on the band loop, so a runaway document cannot spin forever. */
-const MAX_BANDS = 16;
+const MAX_BANDS = 32;
 
 /**
  * Width the live-view frames are shrunk to before being streamed.
@@ -472,6 +469,64 @@ async function revealAll(page: Page) {
         if (r.height < 24 || r.width < 60) continue;
         el.style.setProperty("opacity", "1", "important");
         el.style.setProperty("transform", "none", "important");
+      }
+    })
+    .catch(() => {});
+}
+
+/**
+ * Hides the furniture that does not scroll.
+ *
+ * A fixed header sits at the same place on the glass on every screen, so a page
+ * photographed screen by screen gets one printed across every band of the
+ * stitched image — a nav bar stamped through the middle of the page eight
+ * times. Chromium's own full-page mode avoids this by rendering the document
+ * once, which is exactly the mode that cannot be used here.
+ *
+ * Only `fixed`, never `sticky`: sticky elements pin inside their own container
+ * and scroll away with it, so they belong in the picture where they appear.
+ * The first screen is taken before this runs, so the header is in the capture
+ * once, where a visitor sees it.
+ *
+ * Run after every screen, not just the first, because the furniture that shows
+ * up halfway down a page — the sticky buy bar, the cookie notice that waits for
+ * a scroll — is not there to be found on the first pass. Skipping anything
+ * already marked keeps that safe: without it the second run would record
+ * "hidden" as the value to restore, and put it back hidden.
+ */
+async function hideFixed(page: Page) {
+  await page
+    .evaluate(() => {
+      for (const el of Array.from(
+        document.body?.querySelectorAll<HTMLElement>("*") ?? [],
+      )) {
+        if (el.hasAttribute("data-pw-pinned")) continue;
+        if (getComputedStyle(el).position !== "fixed") continue;
+        const r = el.getBoundingClientRect();
+        /* Real furniture, not a hidden helper or a one-pixel scroll sentinel. */
+        if (r.width < 40 || r.height < 20) continue;
+        el.setAttribute("data-pw-pinned", el.style.visibility || "");
+        el.style.setProperty("visibility", "hidden", "important");
+      }
+    })
+    .catch(() => {});
+}
+
+/**
+ * Puts it all back. The page is measured again after the capture to check that
+ * nothing moved while it was being photographed, and a header left hidden would
+ * read as an element that had disappeared.
+ */
+async function showFixed(page: Page) {
+  await page
+    .evaluate(() => {
+      for (const el of Array.from(
+        document.querySelectorAll<HTMLElement>("[data-pw-pinned]"),
+      )) {
+        const prior = el.getAttribute("data-pw-pinned") ?? "";
+        el.removeAttribute("data-pw-pinned");
+        if (prior) el.style.setProperty("visibility", prior);
+        else el.style.removeProperty("visibility");
       }
     })
     .catch(() => {});
@@ -1928,32 +1983,39 @@ function tidyBlocks(
 }
 
 /**
- * The whole page, top to bottom, photographed in bands and joined back up.
+ * The whole page, top to bottom, photographed a screen at a time and joined
+ * back up.
  *
- * Two things went wrong with the version this replaces, and they had the same
- * cause: it moved the page.
+ * The obvious way to do this is Playwright's `fullPage`, with or without a
+ * `clip`. Do not. Chromium implements it by overriding the page's device
+ * metrics to the full height of the document and rendering once at that size —
+ * which is why fixed headers appear only once in those captures, and it is also
+ * why they are unusable here. A hero sized `100vh` is not one screen tall in
+ * that mode, it is the entire document tall. On a site whose hero is a dark
+ * shader gradient, the result was a capture that was solid black from top to
+ * bottom, and re-laying-out a surface that size under software rendering — once
+ * per band — is slow enough to look like the scan has hung. It did.
  *
- * A pass of viewport screenshots was taken first to feed the live view, which
- * meant scrolling to the bottom and back to the top. Every scroll-reveal
- * section on the way down fires its observer again on the way up, and a great
- * many of them fade back out — so the real screenshot, taken immediately
- * afterwards, came back with white bands where those sections are. The live
- * view showed the same thing for its own reason: a screen photographed 160ms
- * after scrolling to it, on a host with no GPU, is a screen Chromium has not
- * finished rasterising yet.
+ * So do what a person does. Scroll to each screen, let it settle, photograph
+ * what is actually on the glass, and stitch the screens together. Every frame
+ * is a plain viewport screenshot, which is the one path that renders the page
+ * at the size it was laid out for and keeps WebGL content intact.
  *
- * It never needed to scroll. `fullPage` with a `clip` is interpreted in
- * document coordinates and rendered with `captureBeyondViewport`, so Chromium
- * hands back any horizontal slice of the page without the page moving at all.
- * So the page is primed once, pinned open, and then read off in bands from a
- * standing start — which sites that hijack scrolling cannot interfere with,
- * which keeps document coordinates mapping 1:1 onto image pixels, and which
- * doubles as the live view, since each band is streamed the moment it lands.
+ * Three things make the stitch honest:
  *
- * The bands are then joined with sharp. Rendering in slices rather than one
- * enormous surface is also what makes a genuinely tall page possible: the old
- * single render of the entire document was the one call slow enough to hit a
- * screenshot timeout, and it failed silently into a report with no picture.
+ *   - It only ever scrolls downward. Scroll-reveal sections fire their observer
+ *     again on the way back up and a great many fade out again, which is where
+ *     the blank bands in the old captures came from. Nothing here goes back up.
+ *   - Each screen is placed at the scroll position the page actually reached,
+ *     read back rather than assumed, so a site that hijacks scrolling cannot
+ *     shift the picture out of alignment with the coordinates every finding is
+ *     drawn from. If the page stops moving, so does the loop.
+ *   - Fixed furniture is hidden after the first screen, so the header is in the
+ *     capture once rather than stamped across every band.
+ *
+ * The screens double as the live view: each one is streamed the moment it
+ * lands, so what the visitor watches is the capture itself rather than a
+ * separate pass that has to be paid for twice.
  */
 async function stitchedShot(
   page: Page,
@@ -1985,53 +2047,82 @@ async function stitchedShot(
     MAX_PAGE_HEIGHT,
   );
 
-  /* Last chance to pin open anything that faded out while the page was being
-     read and measured. Nothing scrolls after this point. */
+  /* Start at the top, with anything that faded out while the page was being
+     read and measured pinned open again. */
   await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
   await revealAll(page);
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(300);
 
   const quality =
     total > 18000 ? 45 : total > 12000 ? 52 : total > 8000 ? 58 : total > 4000 ? 64 : 74;
 
-  /* Only where each band was asked to start is kept. How tall it came back is
-     read off the image itself further down, which is the only figure that can
-     be trusted. */
+  /* Where each screen actually landed, read back from the page rather than
+     assumed. How tall it came back is read off the image itself further down,
+     which is the only figure that can be trusted. */
   const bands: { top: number; buffer: Buffer }[] = [];
+  const step = viewport.height;
+  let reached = -1;
 
-  for (let top = 0, i = 0; top < total && i < MAX_BANDS; top += BAND_HEIGHT, i += 1) {
-    const height = Math.min(BAND_HEIGHT, total - top);
+  for (let i = 0, target = 0; target < total && i < MAX_BANDS; i += 1, target += step) {
+    const at = await page
+      .evaluate((t) => {
+        window.scrollTo(0, t);
+        return Math.round(window.scrollY);
+      }, target)
+      .catch(() => null);
+
+    if (at == null) break;
+
+    /* The page was asked to move and did not. Either it has run out — the last
+       scroll clamps against the bottom — or it is fighting us. Photographing
+       the same screen again would only stack a duplicate on the stitch. */
+    if (i > 0 && at <= reached) break;
+
+    /* Reveals fire on the way down; pin whatever just appeared. Then two
+       frames and a beat, because a screen photographed the instant it is
+       scrolled to, on a host with no GPU, is a screen Chromium has not
+       finished rasterising — which is where the blank white bands came from. */
+    await revealAll(page);
+    await page
+      .evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
+          ),
+      )
+      .catch(() => {});
+    await page.waitForTimeout(240);
 
     const buffer = await page
-      .screenshot({
-        type: "jpeg",
-        quality,
-        fullPage: true,
-        clip: { x: 0, y: top, width, height },
-        timeout: BAND_TIMEOUT,
-      })
+      .screenshot({ type: "jpeg", quality, timeout: BAND_TIMEOUT })
       .catch((error) => {
         /* Said out loud. This used to fail into a `null` that looked, from the
            outside, exactly like a page we had chosen not to photograph. */
-        console.error(`[capture] the band at ${top}px failed`, error);
+        console.error(`[capture] the screen at ${at}px failed`, error);
         return null;
       });
 
     /* Whatever was captured before the failure is still a real picture of the
        top of the page, and worth far more than nothing. */
     if (!buffer) break;
-    bands.push({ top, buffer });
+    bands.push({ top: at, buffer });
+    reached = at;
 
-    /* The same band, shrunk, as the live view. Shrunk because the window it
-       is shown in is a few hundred pixels wide and a full-resolution band is
-       most of a megabyte — the live view is worth showing, not worth the
-       visitor's bandwidth.
+    /* The header is in the picture once, on the screen a visitor first sees.
+       From here down it would only be stamped through the stitch — and so
+       would the buy bar that appears three screens in, which is why this runs
+       after every screen rather than only the first. */
+    await hideFixed(page);
+
+    /* The same screen, shrunk, as the live view. Shrunk because the window it
+       is shown in is a few hundred pixels wide — the live view is worth
+       showing, not worth the visitor's bandwidth.
 
        Bytes are the only thing that stops this. There was a clock here too,
        inherited from when the previews were a separate pass that could be
-       abandoned; against bands that are the capture itself it would have done
-       nothing but leave the live view stopped halfway down a page that was
-       still being photographed. */
+       abandoned; against screens that are the capture itself it would have
+       done nothing but leave the live view stopped halfway down a page that
+       was still being photographed. */
     if (onProgress && budget && budget.spent < PREVIEW_BUDGET) {
       const small = await sharp(buffer)
         .resize({ width: LIVE_SHOT_WIDTH, withoutEnlargement: true })
@@ -2042,20 +2133,24 @@ async function stitchedShot(
       if (small) {
         const data = `data:image/jpeg;base64,${small.toString("base64")}`;
         budget.spent += data.length;
-        onProgress({ kind: "shot", y: top, total, width, index: i + 1, data });
+        onProgress({ kind: "shot", y: at, total, width, index: i + 1, data });
       }
     }
   }
 
+  /* Put the page back the way it was found. The header has to be visible again
+     before the stable-rect recheck runs, or a still-hidden one reads as an
+     element that vanished mid-scan; and the recheck is fairer taken from the
+     top, which is where the first measurement was taken from. */
+  await showFixed(page);
+  await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+
   if (!bands.length) return null;
 
-  /* The clip is given in CSS pixels but the image comes back in device pixels,
-     and the phone pass renders at 2x — so on mobile every band is twice the
-     size the numbers above say it is. Measuring the bands themselves and
-     stacking them by their real heights is exact on both, needs no assumption
-     about the device pixel ratio, and is the only way to know how much page
-     was really captured: Chromium trims a clip to the document, so a band can
-     legitimately come back shorter than it was asked for. */
+  /* Screens are photographed in CSS pixels and come back in device pixels — the
+     phone pass renders at 2x — so the stitch is laid out in device pixels and
+     converted back at the end. Measuring the images rather than trusting the
+     viewport covers both, and needs no assumption about the ratio at all. */
   const sizes = await Promise.all(
     bands.map((b) =>
       sharp(b.buffer)
@@ -2065,30 +2160,44 @@ async function stitchedShot(
     ),
   );
 
+  const first = sizes[0];
+  if (!first?.width || !first?.height) {
+    console.error("[capture] the first screen could not be measured");
+    return null;
+  }
+
+  const scale = first.width / width || 1;
+
   const layout: { input: Buffer; top: number; left: number }[] = [];
-  let stackedHeight = 0;
-  let stackedWidth = 0;
+  let canvasHeight = 0;
+  let canvasWidth = 0;
 
   for (const [i, band] of bands.entries()) {
     const s = sizes[i];
     if (!s?.width || !s?.height) {
-      console.error(`[capture] the band at ${band.top}px could not be measured`);
-      return null;
+      console.error(`[capture] the screen at ${band.top}px could not be measured`);
+      continue;
     }
-    layout.push({ input: band.buffer, top: stackedHeight, left: 0 });
-    stackedHeight += s.height;
-    stackedWidth = Math.max(stackedWidth, s.width);
+    /* Placed where the page really was. The last screen usually overlaps the
+       one before it, because scrolling clamps at the bottom of the document —
+       composites are drawn in order, so the lower screen wins the overlap,
+       which is the right way round. */
+    const top = Math.round(band.top * scale);
+    layout.push({ input: band.buffer, top, left: 0 });
+    canvasHeight = Math.max(canvasHeight, top + s.height);
+    canvasWidth = Math.max(canvasWidth, s.width);
   }
 
-  /* Reported back in CSS pixels, because that is the space every block rect
-     was measured in — but derived from the pixels that actually exist, so a
-     finding near the footer can never be drawn below the end of the image. */
-  const scale = stackedWidth / width || 1;
-  const height = Math.round(stackedHeight / scale);
+  if (!layout.length) return null;
 
-  /* One band is already the finished picture; joining it to nothing would only
-     cost a decode and a re-encode. */
-  if (bands.length === 1) {
+  /* Reported back in CSS pixels, because that is the space every block rect was
+     measured in — but derived from the pixels that actually exist, so a finding
+     near the footer can never be drawn below the end of the image. */
+  const height = Math.round(canvasHeight / scale);
+
+  /* One screen is already the finished picture; joining it to nothing would
+     only cost a decode and a re-encode. */
+  if (layout.length === 1) {
     return {
       data: `data:image/jpeg;base64,${bands[0].buffer.toString("base64")}`,
       width,
@@ -2097,12 +2206,12 @@ async function stitchedShot(
   }
 
   const stitched = await sharp({
-    /* White, not black: it shows through only where a band came up short, and
+    /* White, not black: it shows through only where a screen came up short, and
        a hairline of paper reads as the page while a hairline of ink reads as
        a fault in it. */
     create: {
-      width: stackedWidth,
-      height: stackedHeight,
+      width: canvasWidth,
+      height: canvasHeight,
       channels: 3,
       background: "#ffffff",
     },
@@ -2111,12 +2220,12 @@ async function stitchedShot(
     .jpeg({ quality, mozjpeg: true })
     .toBuffer()
     .catch((error) => {
-      console.error("[capture] the bands could not be joined", error);
+      console.error("[capture] the screens could not be joined", error);
       return null;
     });
 
-  /* Falling back to the first band alone would silently turn a whole page into
-     its hero, which is exactly the failure this function exists to stop. */
+  /* Falling back to the first screen alone would silently turn a whole page
+     into its hero, which is exactly the failure this function exists to stop. */
   if (!stitched) return null;
 
   return {
