@@ -47,11 +47,15 @@ export const metadata: Metadata = {
  * Every one of them sat between a visitor and the input box.
  */
 export default async function Home() {
-  /* No price while nobody can buy. A table with two plans and a checkout
-     button asks a visitor to decide something they are not being offered yet,
-     and it dates badly — the number can change before launch without anyone
-     having been quoted it. Left out of the render entirely rather than hidden
-     with a class, so the section is not in the page for a stranger to read. */
+  /* The price is shown while the waitlist is up, the same as it will be after.
+     Somebody deciding whether to give you their email is deciding whether this
+     is worth $9.99 a month, and hiding the number makes that impossible to
+     answer. The section already knows about the waitlist: its buttons say
+     "Join the waitlist" and open that dialog rather than a checkout.
+
+     Only the structured data still drops the offers — a price in JSON-LD is a
+     claim that somebody can pay it today, and until the door opens they
+     cannot. See softwareLd. */
   const waitlist = await waitlistActive();
 
   return (
@@ -68,7 +72,7 @@ export default async function Home() {
         <HowItWorks />
         <Implementation />
         {SHOW_BEFORE_AFTER && <BeforeAfter />}
-        {SHOW_PRICING && !waitlist && <Pricing />}
+        {SHOW_PRICING && <Pricing />}
         <Community />
         {SHOW_REVIEWS && <Reviews />}
         <Faq />

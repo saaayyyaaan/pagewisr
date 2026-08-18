@@ -1,6 +1,7 @@
 import "server-only";
 
 import { chromium, type Browser, type Page } from "playwright-core";
+import sharp from "sharp";
 import type {
   LinkAudit,
   MobileEvidence,
@@ -32,29 +33,49 @@ export type CaptureProgress =
 
 export type OnProgress = (event: CaptureProgress) => void;
 
-/** Roughly how much preview imagery is worth streaming before it is waste. */
-const PREVIEW_BUDGET = 1_600_000;
-
 /**
- * How long the preview pass may take before it gives up and lets the real
- * capture start.
+ * Roughly how much preview imagery is worth streaming before it is waste.
  *
- * On a machine with a GPU these frames are done in a couple of seconds and
- * this never comes near being reached. On a shared vCPU each one can take ten,
- * and fourteen of them is the difference between a capture and a visitor
- * watching "photographing the page" until they close the tab. The previews are
- * decoration; the screenshot underneath them is the product.
+ * Sized so that a page tall enough to fill the cap can still be shown all the
+ * way to its footer. The old figure was set against full-resolution viewport
+ * frames and ran out around two thirds of the way down a long page, which
+ * looked from the outside like a capture that had stopped early — the exact
+ * complaint this pass exists to answer. The frames are a fraction of that size
+ * now, so the same budget stretches over the whole page and then some.
  */
-const PREVIEW_DEADLINE = 25_000;
+const PREVIEW_BUDGET = 2_600_000;
 
 /**
- * The whole document, in one render, is the single most expensive thing this
- * file asks Chromium to do — and Playwright's default patience for it is 30
- * seconds, which a tall page on a slow host quietly exceeds. That failure is
- * silent by design here (the shot becomes `null`), so the only symptom was a
- * report with no picture in it.
+ * How long one band may take to render.
+ *
+ * Playwright's default patience for a screenshot is 30 seconds, which the old
+ * single render of a whole 12,000px document quietly exceeded on a shared vCPU
+ * — and it failed silently into a `null`, so the only symptom was a report with
+ * no picture in it. A band is a small fraction of that work, so this is
+ * generous rather than hopeful.
  */
-const FULL_SHOT_TIMEOUT = 120_000;
+const BAND_TIMEOUT = 45_000;
+
+/**
+ * Document pixels per render.
+ *
+ * Small enough that Chromium rasterises each one quickly and the live view
+ * fills in steadily rather than in two enormous jumps; large enough that a tall
+ * page does not turn into fifty round trips. Roughly two screens.
+ */
+const BAND_HEIGHT = 1800;
+
+/** Hard stop on the band loop, so a runaway document cannot spin forever. */
+const MAX_BANDS = 16;
+
+/**
+ * Width the live-view frames are shrunk to before being streamed.
+ *
+ * The window they appear in is a few hundred pixels wide and every one of them
+ * is thrown away the moment the real screenshot arrives, so this is as much
+ * detail as the picture can possibly use.
+ */
+const LIVE_SHOT_WIDTH = 640;
 
 export type Capture = {
   screenshot: string | null;
@@ -73,7 +94,18 @@ export type Capture = {
 
 const DESKTOP = { width: 1280, height: 900 };
 const MOBILE = { width: 390, height: 844 };
-const MAX_PAGE_HEIGHT = 12000;
+/**
+ * Where a capture stops, in document pixels.
+ *
+ * This was 12,000 — about seven screens — which sounds like a lot and is not.
+ * A modern one-page marketing site with a hero, three feature bands, a
+ * comparison table, testimonials, pricing, an FAQ and a footer clears that
+ * comfortably, and every one of them was being cut off mid-page with no sign
+ * that anything had been left out. Twenty-four thousand covers effectively all
+ * of them. A cap still exists because an infinite-scroll feed has no bottom to
+ * reach, and photographing one is a promise that cannot be kept.
+ */
+const MAX_PAGE_HEIGHT = 24000;
 const MAX_BLOCKS = 130;
 
 const UA_DESKTOP =
@@ -414,6 +446,37 @@ async function dismissOverlays(page: Page) {
     .catch(() => {});
 }
 
+/**
+ * Forces anything transparent-but-occupying-space back into view.
+ *
+ * Scroll-reveal sections are invisible until they are scrolled past, and a
+ * great many of them go invisible again on the way back up. Whatever the
+ * scroll pass revealed has to be pinned open, or the capture gets white bands
+ * where the content is.
+ *
+ * Cheap, idempotent, and safe to run more than once — which matters, because
+ * an IntersectionObserver can fire again at any point between priming the page
+ * and photographing it.
+ */
+async function revealAll(page: Page) {
+  await page
+    .evaluate(() => {
+      for (const el of Array.from(
+        document.body?.querySelectorAll<HTMLElement>("*") ?? [],
+      )) {
+        if (el.hasAttribute("data-pw-overlay")) continue;
+        const style = getComputedStyle(el);
+        if (Number(style.opacity) > 0.05) continue;
+        const r = el.getBoundingClientRect();
+        /* Only real bands of content, never icons or tracking pixels. */
+        if (r.height < 24 || r.width < 60) continue;
+        el.style.setProperty("opacity", "1", "important");
+        el.style.setProperty("transform", "none", "important");
+      }
+    })
+    .catch(() => {});
+}
+
 async function primePage(page: Page) {
   /* Clear blocking overlays first. A consent modal holds a scroll lock, so
      scrolling underneath it does nothing: lazy images never load and the
@@ -431,12 +494,15 @@ async function primePage(page: Page) {
           document.documentElement.scrollHeight,
         );
 
-      for (let y = 0; y < height() && y < 20000; y += step) {
+      /* The ceiling matches MAX_PAGE_HEIGHT: scrolling past the point the
+         capture stops only wastes time, and stopping short of it leaves the
+         bottom of the page unloaded in a picture that includes it. */
+      for (let y = 0; y < height() && y < 24000; y += step) {
         window.scrollTo(0, y);
-        await pause(80);
+        await pause(120);
       }
       window.scrollTo(0, height());
-      await pause(250);
+      await pause(400);
       window.scrollTo(0, 0);
       await pause(250);
     })
@@ -464,20 +530,7 @@ async function primePage(page: Page) {
     })
     .catch(() => {});
 
-  await page
-    .evaluate(() => {
-      for (const el of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
-        if (el.hasAttribute("data-pw-overlay")) continue;
-        const style = getComputedStyle(el);
-        if (Number(style.opacity) > 0.05) continue;
-        const r = el.getBoundingClientRect();
-        /* Only real bands of content, never icons or tracking pixels. */
-        if (r.height < 24 || r.width < 60) continue;
-        el.style.setProperty("opacity", "1", "important");
-        el.style.setProperty("transform", "none", "important");
-      }
-    })
-    .catch(() => {});
+  await revealAll(page);
 
   await page.waitForTimeout(250);
 
@@ -494,8 +547,14 @@ async function primePage(page: Page) {
     .waitForFunction(
       () => {
         const images = Array.from(document.images);
+        /* A lazy image that has never been asked for will never arrive, and
+           waiting on it would stall every capture. One that has a resolved
+           source has been asked for — the scroll pass above is what asked —
+           and not waiting for it is exactly how a section ends up in the
+           picture as a blank white rectangle. */
         const pending = images.filter(
-          (img) => !img.complete && img.loading !== "lazy",
+          (img) =>
+            !img.complete && (img.loading !== "lazy" || Boolean(img.currentSrc)),
         ).length;
         if (pending > 0) return false;
 
@@ -1869,13 +1928,32 @@ function tidyBlocks(
 }
 
 /**
- * A full-page screenshot renders the whole document from one scroll position.
- * On a site built around scroll animation that is the wrong moment: sections
- * that fade in on the way down fade back out on the way up, and the capture
- * gets empty bands where the content should be.
+ * The whole page, top to bottom, photographed in bands and joined back up.
  *
- * So do what a person does. Scroll to each screen, wait for it to settle, and
- * photograph what is actually on screen. Then stitch the screens together.
+ * Two things went wrong with the version this replaces, and they had the same
+ * cause: it moved the page.
+ *
+ * A pass of viewport screenshots was taken first to feed the live view, which
+ * meant scrolling to the bottom and back to the top. Every scroll-reveal
+ * section on the way down fires its observer again on the way up, and a great
+ * many of them fade back out — so the real screenshot, taken immediately
+ * afterwards, came back with white bands where those sections are. The live
+ * view showed the same thing for its own reason: a screen photographed 160ms
+ * after scrolling to it, on a host with no GPU, is a screen Chromium has not
+ * finished rasterising yet.
+ *
+ * It never needed to scroll. `fullPage` with a `clip` is interpreted in
+ * document coordinates and rendered with `captureBeyondViewport`, so Chromium
+ * hands back any horizontal slice of the page without the page moving at all.
+ * So the page is primed once, pinned open, and then read off in bands from a
+ * standing start — which sites that hijack scrolling cannot interfere with,
+ * which keeps document coordinates mapping 1:1 onto image pixels, and which
+ * doubles as the live view, since each band is streamed the moment it lands.
+ *
+ * The bands are then joined with sharp. Rendering in slices rather than one
+ * enormous surface is also what makes a genuinely tall page possible: the old
+ * single render of the entire document was the one call slow enough to hit a
+ * screenshot timeout, and it failed silently into a report with no picture.
  */
 async function stitchedShot(
   page: Page,
@@ -1884,62 +1962,167 @@ async function stitchedShot(
   budget?: { spent: number },
 ): Promise<{ data: string; width: number; height: number } | null> {
   const viewport = page.viewportSize() ?? DESKTOP;
-  const total = Math.min(size.height, MAX_PAGE_HEIGHT);
   const width = Math.min(size.width, viewport.width);
 
-  /* A quick pass down the page purely to feed the live view while the visitor
-     waits. These previews are never used for measurement, so a site that
-     hijacks scrolling can only make the loading animation imprecise. */
-  if (onProgress && budget) {
-    const step = Math.max(300, viewport.height);
-    const until = Date.now() + PREVIEW_DEADLINE;
-    for (let target = 0, i = 0; target < total && i < 14; target += step, i += 1) {
-      if (budget.spent > PREVIEW_BUDGET || Date.now() > until) break;
-      const y = await page.evaluate((t) => {
-        window.scrollTo(0, t);
-        return Math.round(window.scrollY);
-      }, target);
-      await page.waitForTimeout(160);
-      const preview = await page
-        .screenshot({ type: "jpeg", quality: 60, timeout: 15_000 })
+  /* Measured again here rather than taken from the collect pass. Between the
+     two, overlays were dismissed, fonts swapped and lazy content arrived —
+     all of which change the height of the document, and a stale number is
+     either a footer that never made it into the picture or a strip of blank
+     paper underneath one. */
+  const measured = await page
+    .evaluate(() =>
+      Math.max(
+        document.body?.scrollHeight ?? 0,
+        document.documentElement.scrollHeight,
+        document.body?.offsetHeight ?? 0,
+        document.documentElement.offsetHeight,
+      ),
+    )
+    .catch(() => 0);
+
+  const total = Math.min(
+    Math.max(measured || size.height, viewport.height),
+    MAX_PAGE_HEIGHT,
+  );
+
+  /* Last chance to pin open anything that faded out while the page was being
+     read and measured. Nothing scrolls after this point. */
+  await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+  await revealAll(page);
+  await page.waitForTimeout(250);
+
+  const quality =
+    total > 18000 ? 45 : total > 12000 ? 52 : total > 8000 ? 58 : total > 4000 ? 64 : 74;
+
+  /* Only where each band was asked to start is kept. How tall it came back is
+     read off the image itself further down, which is the only figure that can
+     be trusted. */
+  const bands: { top: number; buffer: Buffer }[] = [];
+
+  for (let top = 0, i = 0; top < total && i < MAX_BANDS; top += BAND_HEIGHT, i += 1) {
+    const height = Math.min(BAND_HEIGHT, total - top);
+
+    const buffer = await page
+      .screenshot({
+        type: "jpeg",
+        quality,
+        fullPage: true,
+        clip: { x: 0, y: top, width, height },
+        timeout: BAND_TIMEOUT,
+      })
+      .catch((error) => {
+        /* Said out loud. This used to fail into a `null` that looked, from the
+           outside, exactly like a page we had chosen not to photograph. */
+        console.error(`[capture] the band at ${top}px failed`, error);
+        return null;
+      });
+
+    /* Whatever was captured before the failure is still a real picture of the
+       top of the page, and worth far more than nothing. */
+    if (!buffer) break;
+    bands.push({ top, buffer });
+
+    /* The same band, shrunk, as the live view. Shrunk because the window it
+       is shown in is a few hundred pixels wide and a full-resolution band is
+       most of a megabyte — the live view is worth showing, not worth the
+       visitor's bandwidth.
+
+       Bytes are the only thing that stops this. There was a clock here too,
+       inherited from when the previews were a separate pass that could be
+       abandoned; against bands that are the capture itself it would have done
+       nothing but leave the live view stopped halfway down a page that was
+       still being photographed. */
+    if (onProgress && budget && budget.spent < PREVIEW_BUDGET) {
+      const small = await sharp(buffer)
+        .resize({ width: LIVE_SHOT_WIDTH, withoutEnlargement: true })
+        .jpeg({ quality: 62 })
+        .toBuffer()
         .catch(() => null);
-      if (!preview) break;
-      const data = `data:image/jpeg;base64,${preview.toString("base64")}`;
-      budget.spent += data.length;
-      onProgress({ kind: "shot", y, total, width, index: i + 1, data });
+
+      if (small) {
+        const data = `data:image/jpeg;base64,${small.toString("base64")}`;
+        budget.spent += data.length;
+        onProgress({ kind: "shot", y: top, total, width, index: i + 1, data });
+      }
     }
   }
 
-  /* One render of the whole document. Chromium lays it out once, so document
-     coordinates map 1:1 onto image pixels and a box can never land on the
-     wrong thing. Stitching viewport shots covered reveals better but gave no
-     reliable coordinate space on sites that hijack scrolling. */
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(300);
+  if (!bands.length) return null;
 
-  const quality = total > 14000 ? 45 : total > 8000 ? 55 : total > 4000 ? 62 : 72;
+  /* The clip is given in CSS pixels but the image comes back in device pixels,
+     and the phone pass renders at 2x — so on mobile every band is twice the
+     size the numbers above say it is. Measuring the bands themselves and
+     stacking them by their real heights is exact on both, needs no assumption
+     about the device pixel ratio, and is the only way to know how much page
+     was really captured: Chromium trims a clip to the document, so a band can
+     legitimately come back shorter than it was asked for. */
+  const sizes = await Promise.all(
+    bands.map((b) =>
+      sharp(b.buffer)
+        .metadata()
+        .then((m) => ({ width: m.width ?? 0, height: m.height ?? 0 }))
+        .catch(() => null),
+    ),
+  );
 
-  const buffer = await page
-    .screenshot({
-      type: "jpeg",
-      quality,
-      fullPage: true,
-      clip: { x: 0, y: 0, width, height: total },
-      timeout: FULL_SHOT_TIMEOUT,
-    })
+  const layout: { input: Buffer; top: number; left: number }[] = [];
+  let stackedHeight = 0;
+  let stackedWidth = 0;
+
+  for (const [i, band] of bands.entries()) {
+    const s = sizes[i];
+    if (!s?.width || !s?.height) {
+      console.error(`[capture] the band at ${band.top}px could not be measured`);
+      return null;
+    }
+    layout.push({ input: band.buffer, top: stackedHeight, left: 0 });
+    stackedHeight += s.height;
+    stackedWidth = Math.max(stackedWidth, s.width);
+  }
+
+  /* Reported back in CSS pixels, because that is the space every block rect
+     was measured in — but derived from the pixels that actually exist, so a
+     finding near the footer can never be drawn below the end of the image. */
+  const scale = stackedWidth / width || 1;
+  const height = Math.round(stackedHeight / scale);
+
+  /* One band is already the finished picture; joining it to nothing would only
+     cost a decode and a re-encode. */
+  if (bands.length === 1) {
+    return {
+      data: `data:image/jpeg;base64,${bands[0].buffer.toString("base64")}`,
+      width,
+      height,
+    };
+  }
+
+  const stitched = await sharp({
+    /* White, not black: it shows through only where a band came up short, and
+       a hairline of paper reads as the page while a hairline of ink reads as
+       a fault in it. */
+    create: {
+      width: stackedWidth,
+      height: stackedHeight,
+      channels: 3,
+      background: "#ffffff",
+    },
+  })
+    .composite(layout)
+    .jpeg({ quality, mozjpeg: true })
+    .toBuffer()
     .catch((error) => {
-      /* Said out loud. This used to fail into a `null` that looked, from the
-         outside, exactly like a page we had chosen not to photograph. */
-      console.error("[capture] the full-page screenshot failed", error);
+      console.error("[capture] the bands could not be joined", error);
       return null;
     });
 
-  if (!buffer) return null;
+  /* Falling back to the first band alone would silently turn a whole page into
+     its hero, which is exactly the failure this function exists to stop. */
+  if (!stitched) return null;
 
   return {
-    data: `data:image/jpeg;base64,${buffer.toString("base64")}`,
+    data: `data:image/jpeg;base64,${stitched.toString("base64")}`,
     width,
-    height: total,
+    height,
   };
 }
 

@@ -51,12 +51,27 @@ function decodeDataUrl(dataUrl: string) {
 }
 
 /**
- * Stores one screenshot as WebP and returns its key.
+ * The largest a WebP can be on either side. Not a guideline — it is in the
+ * format, and libwebp refuses anything past it.
+ */
+const WEBP_MAX_SIDE = 16383;
+
+/**
+ * Stores one screenshot and returns the key it ended up under.
  *
  * The browser can only emit PNG or JPEG, so the conversion happens here.
- * These are full-page captures — often 10,000px tall — and WebP typically
- * lands 25-35% smaller than the equivalent JPEG at the same quality, which is
- * the difference between a cheap bucket and an expensive one.
+ * These are full-page captures — often 10,000px tall, and on a phone, where
+ * the same page is rendered at 2x on a 390px column, several times that — and
+ * WebP typically lands 25-35% smaller than the equivalent JPEG at the same
+ * quality, which is the difference between a cheap bucket and an expensive one.
+ *
+ * Past 16,383px WebP is simply not an option, and the encoder throwing there
+ * meant the tallest pages — the ones with the most to show — were the ones
+ * that ended up stored with no picture at all. Those fall back to JPEG, which
+ * runs to 65,535px, rather than being downscaled: a report crops this image
+ * dozens of times to point at single elements, and resolution is the whole
+ * reason those crops are readable. The extension follows the format, since
+ * that is the only thing that made the key a lie.
  *
  * A failed upload never fails the scan: losing a picture is a far smaller
  * loss than losing the whole report.
@@ -70,21 +85,32 @@ export async function putScreenshot(
   if (!decoded) return null;
 
   try {
-    const webp = await sharp(decoded.body)
-      /* A very tall capture can exceed libvips' default pixel ceiling. */
-      .webp({ quality: 78, effort: 4 })
-      .toBuffer();
+    /* A full-page capture runs to tens of millions of pixels, which is well
+       inside libvips' default ceiling but close enough to it to be worth
+       saying out loud rather than discovering. */
+    const image = sharp(decoded.body, { limitInputPixels: false });
+    const meta = await image.metadata();
+
+    const tooTallForWebp =
+      (meta.height ?? 0) > WEBP_MAX_SIDE || (meta.width ?? 0) > WEBP_MAX_SIDE;
+
+    const body = tooTallForWebp
+      ? await image.jpeg({ quality: 78, mozjpeg: true }).toBuffer()
+      : await image.webp({ quality: 78, effort: 4 }).toBuffer();
+
+    const contentType = tooTallForWebp ? "image/jpeg" : "image/webp";
+    const storedKey = tooTallForWebp ? key.replace(/\.webp$/i, ".jpg") : key;
 
     await s3().send(
       new PutObjectCommand({
         Bucket: R2_BUCKET,
-        Key: key,
-        Body: webp,
-        ContentType: "image/webp",
+        Key: storedKey,
+        Body: body,
+        ContentType: contentType,
         CacheControl: "public, max-age=31536000, immutable",
       }),
     );
-    return key;
+    return storedKey;
   } catch (error) {
     console.error("[r2] upload failed", key, error);
     return null;

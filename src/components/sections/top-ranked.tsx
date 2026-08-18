@@ -85,19 +85,21 @@ export function TopRanked() {
       {/* Ten rows of shimmer at the height the real ones will be, so the
           section does not grow under the reader when the fetch lands. */}
       {!entries && (
-        <ul className="mt-2">
+        <ul className="mt-4 space-y-2">
           {Array.from({ length: 10 }, (_, i) => (
             <li
               key={i}
-              className="flex items-center gap-3 border-b border-white/[0.07] py-3.5 sm:gap-4"
+              className="flex items-center gap-3 rounded-[10px] bg-white px-4 py-3.5 sm:gap-4"
             >
-              <span className="skeleton h-3 w-3 rounded-[3px]" />
-              <span className="skeleton size-8 shrink-0 rounded-[7px]" />
+              {/* Not the `skeleton` utility: inside a dark zone that resolves
+                  to a white shimmer, which on a white card is invisible. */}
+              <span className="h-3 w-3 animate-pulse rounded-[3px] bg-ink/[0.08]" />
+              <span className="size-8 shrink-0 animate-pulse rounded-[7px] bg-ink/[0.08]" />
               <span className="min-w-0 flex-1">
-                <span className="skeleton block h-3 w-[38%] rounded-[3px]" />
-                <span className="skeleton mt-2 block h-2.5 w-[22%] rounded-[3px]" />
+                <span className="block h-3 w-[38%] animate-pulse rounded-[3px] bg-ink/[0.08]" />
+                <span className="mt-2 block h-2.5 w-[22%] animate-pulse rounded-[3px] bg-ink/[0.06]" />
               </span>
-              <span className="skeleton h-4 w-12 rounded-[3px]" />
+              <span className="h-4 w-12 animate-pulse rounded-[3px] bg-ink/[0.08]" />
             </li>
           ))}
         </ul>
@@ -110,7 +112,9 @@ export function TopRanked() {
         </p>
       )}
 
-      <ol className="mt-2">
+      {/* Each site is its own white card on the dark section, so the sites are
+          the objects on the board rather than rows in a table of ours. */}
+      <ol className="mt-4 space-y-2">
         {(entries ?? []).map((e, i) => (
           <motion.li
             key={e.host}
@@ -120,14 +124,14 @@ export function TopRanked() {
           >
             <Link
               href={`/s/${e.host}`}
-              className="group flex items-center gap-3 border-b border-white/[0.07] py-3.5 transition-colors duration-300 hover:bg-white/[0.03] sm:gap-4"
+              className="group flex items-center gap-3 rounded-[10px] bg-white px-4 py-3.5 transition-colors duration-300 hover:bg-paper sm:gap-4"
             >
-              <span className="display w-5 shrink-0 text-[14px] leading-none text-white/30 tabular-nums transition-colors duration-300 group-hover:text-white/60">
+              <span className="display w-5 shrink-0 text-[14px] leading-none text-ash tabular-nums transition-colors duration-300 group-hover:text-ink">
                 {i + 1}
               </span>
 
               {/* The site's own mark, resolved before its analysis ran. */}
-              <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[7px] border border-white/10 bg-white/[0.06]">
+              <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[7px] border border-ink/10 bg-offwhite">
                 {e.favicon ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -141,17 +145,15 @@ export function TopRanked() {
                     className="size-[18px] object-contain"
                   />
                 ) : (
-                  <span className="t-label text-white/40">
-                    {e.host.slice(0, 1)}
-                  </span>
+                  <span className="t-label text-ash">{e.host.slice(0, 1)}</span>
                 )}
               </span>
 
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-white">
+                <span className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-ink">
                   {e.host}
                 </span>
-                <span className="t-meta mt-0.5 block truncate text-white/35">
+                <span className="t-meta mt-0.5 block truncate text-ash">
                   {e.category}
                 </span>
               </span>
@@ -159,7 +161,7 @@ export function TopRanked() {
               {/* Movement since the first public run. Hidden on a phone, where
                   the row only has room for the thing people came for. */}
               {e.delta > 0 && (
-                <span className="t-meta hidden shrink-0 rounded-[5px] bg-white/[0.07] px-1.5 py-1 text-white/55 sm:block">
+                <span className="t-meta hidden shrink-0 rounded-[5px] bg-ink/[0.05] px-1.5 py-1 text-graphite sm:block">
                   +{e.delta} since first scan
                 </span>
               )}
@@ -168,12 +170,12 @@ export function TopRanked() {
                 <span
                   className={cn(
                     "display text-[20px] leading-none tabular-nums",
-                    e.overallScore >= 75 ? "text-white" : "text-white/70",
+                    e.overallScore >= 75 ? "text-ink" : "text-graphite",
                   )}
                 >
                   {e.overallScore}
                 </span>
-                <span className="t-label text-white/30">/ 100</span>
+                <span className="t-label text-ash">/ 100</span>
               </span>
             </Link>
           </motion.li>
