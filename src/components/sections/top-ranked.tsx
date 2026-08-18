@@ -18,9 +18,13 @@ import { cn } from "@/lib/utils";
  * tool live.
  *
  * Fetched in the browser rather than rendered on the server, so the landing
- * page stays static and a slow database never delays the hero. When nothing
- * is listed yet the whole block removes itself — an empty leaderboard on a
- * landing page argues against the product.
+ * page stays static and a slow database never delays the hero.
+ *
+ * It used to delete itself whenever the board came back empty, on the theory
+ * that an empty leaderboard argues against the product. In practice that made
+ * a whole section of the landing page vanish with no way to tell a board with
+ * nothing on it from a request that failed — so it holds its place now, and
+ * says which of the two it is.
  */
 export function TopRanked() {
   const [entries, setEntries] = useState<CommunityEntry[] | null>(null);
@@ -47,14 +51,13 @@ export function TopRanked() {
     return () => controller.abort();
   }, []);
 
-  if (!entries || entries.length === 0) return null;
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.7, ease: EASE }}
-      className="shell mt-16 md:mt-24"
+      /* Spacing belongs to whatever section places this, not to the board. */
+      className="shell"
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-white/10 pb-5">
         <div>
@@ -79,8 +82,36 @@ export function TopRanked() {
         </Link>
       </div>
 
+      {/* Ten rows of shimmer at the height the real ones will be, so the
+          section does not grow under the reader when the fetch lands. */}
+      {!entries && (
+        <ul className="mt-2">
+          {Array.from({ length: 10 }, (_, i) => (
+            <li
+              key={i}
+              className="flex items-center gap-3 border-b border-white/[0.07] py-3.5 sm:gap-4"
+            >
+              <span className="skeleton h-3 w-3 rounded-[3px]" />
+              <span className="skeleton size-8 shrink-0 rounded-[7px]" />
+              <span className="min-w-0 flex-1">
+                <span className="skeleton block h-3 w-[38%] rounded-[3px]" />
+                <span className="skeleton mt-2 block h-2.5 w-[22%] rounded-[3px]" />
+              </span>
+              <span className="skeleton h-4 w-12 rounded-[3px]" />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {entries?.length === 0 && (
+        <p className="mt-8 mb-2 text-[14px] leading-[1.6] text-white/45">
+          The board is open and nothing is on it yet. Run a scan, tick the box
+          that makes the score public, and the first name up there is yours.
+        </p>
+      )}
+
       <ol className="mt-2">
-        {entries.map((e, i) => (
+        {(entries ?? []).map((e, i) => (
           <motion.li
             key={e.host}
             initial={{ opacity: 0, y: 10 }}
@@ -149,13 +180,15 @@ export function TopRanked() {
         ))}
       </ol>
 
-      <p className="mt-5 text-[13px] leading-[1.55] text-white/40">
-        Ten of{" "}
-        <Link href="/community" className="link-underline text-white/70">
-          every listed site
-        </Link>
-        . Run a scan, tick the box, and yours goes on the same board.
-      </p>
+      {Boolean(entries?.length) && (
+        <p className="mt-5 text-[13px] leading-[1.55] text-white/40">
+          Ten of{" "}
+          <Link href="/community" className="link-underline text-white/70">
+            every listed site
+          </Link>
+          . Run a scan, tick the box, and yours goes on the same board.
+        </p>
+      )}
     </motion.div>
   );
 }

@@ -901,7 +901,10 @@ export function AnalyzeClient({
                       className="block w-full select-none"
                       draggable={false}
                     />
-                    <span className="pointer-events-none absolute inset-0 bg-offwhite/25" />
+                    {/* A 25% offwhite wash used to sit here to mark the frame
+                        as provisional. On a dark site it turned the picture
+                        into a flat grey panel that read as a page that had
+                        failed to load — the opposite of what it was for. */}
                   </div>
                 ) : (
                   /* A page being drawn, so the wait shows something happening

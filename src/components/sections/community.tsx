@@ -9,6 +9,13 @@ export function Community() {
       id="community"
       className="dark-zone grain panel relative bg-void text-white"
     >
+      {/* The board first, before the argument for having one. It is the only
+          thing in this section made of real sites and real scores, and burying
+          it under a headline meant most people never scrolled to it. */}
+      <div className="pt-20 md:pt-28">
+        <TopRanked />
+      </div>
+
       {/* introduction */}
       <div className="shell pt-20 pb-16 md:pt-28 md:pb-24">
         <div className="grid gap-y-12 lg:grid-cols-12 lg:gap-x-10">
@@ -56,13 +63,6 @@ export function Community() {
           </div>
         </div>
       </div>
-
-      {/* The board itself, directly under the claim that there is one. A row
-          of captures of other companies' pages sat here and was cut: they were
-          stand-ins rather than anything a visitor had done, and the ranking
-          below says the same thing with real scores. Removes itself while
-          nothing is listed. */}
-      <TopRanked />
 
       {/* The manifesto block that sat here — "Your website doesn't need
           another compliment" — argued the same point as the Problem section

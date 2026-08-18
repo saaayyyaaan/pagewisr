@@ -35,6 +35,27 @@ export type OnProgress = (event: CaptureProgress) => void;
 /** Roughly how much preview imagery is worth streaming before it is waste. */
 const PREVIEW_BUDGET = 1_600_000;
 
+/**
+ * How long the preview pass may take before it gives up and lets the real
+ * capture start.
+ *
+ * On a machine with a GPU these frames are done in a couple of seconds and
+ * this never comes near being reached. On a shared vCPU each one can take ten,
+ * and fourteen of them is the difference between a capture and a visitor
+ * watching "photographing the page" until they close the tab. The previews are
+ * decoration; the screenshot underneath them is the product.
+ */
+const PREVIEW_DEADLINE = 25_000;
+
+/**
+ * The whole document, in one render, is the single most expensive thing this
+ * file asks Chromium to do — and Playwright's default patience for it is 30
+ * seconds, which a tall page on a slow host quietly exceeds. That failure is
+ * silent by design here (the shot becomes `null`), so the only symptom was a
+ * report with no picture in it.
+ */
+const FULL_SHOT_TIMEOUT = 120_000;
+
 export type Capture = {
   screenshot: string | null;
   /** The rendered HTML, used as a fallback when the plain fetch fails. */
@@ -111,6 +132,25 @@ if (
 }
 
 /**
+ * Flags `@sparticuz/chromium` sets for Lambda that hurt everywhere else.
+ *
+ * Lambda forbids `prctl(PR_SET_NO_NEW_PRIVS)`, so Chromium cannot fork the
+ * renderer and has to be squeezed into one process. Cloud Run's second
+ * generation environment is a real sandbox with the whole syscall surface, and
+ * one-process Chromium there is only a liability: rasterising, compositing and
+ * screenshotting all queue behind the same thread, which is why photographing
+ * a long page crawled and then timed out.
+ *
+ * Only dropped when the host is not Lambda — on Vercel, which *is* Lambda, the
+ * flags stay exactly as the package intended.
+ */
+const LAMBDA_ONLY = new Set(
+  process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL
+    ? []
+    : ["--single-process", "--no-zygote"],
+);
+
+/**
  * A browser, from wherever one can be had.
  *
  * Three ways, best first:
@@ -139,8 +179,32 @@ async function launch(): Promise<Browser> {
        loads a 50MB Lambda binary it has no use for. */
     const { default: packed } = await import("@sparticuz/chromium");
 
+    /* The SwiftShader graphics stack stays on, deliberately.
+     *
+     * It draws a GPU with the CPU, and turning it off is the usual advice for
+     * serverless — but this product photographs websites, and the sites worth
+     * photographing put a shader in the hero. Without WebGL those canvases
+     * never paint, and the capture comes back a flat grey rectangle that says
+     * nothing about the page. The expensive option is the only honest one.
+     *
+     * What actually broke on Cloud Run was `--single-process`, filtered out
+     * above: one thread cannot rasterise a software GPU and answer a
+     * screenshot request at the same time.
+     *
+     * `CAPTURE_DISABLE_WEBGL=1` is the way back out without a deploy, should a
+     * host turn out not to manage it: canvases then stop rendering instead of
+     * the whole frame. Read before `args` and `executablePath`, both of which
+     * consult the setting. */
+    if (process.env.CAPTURE_DISABLE_WEBGL === "1") {
+      packed.setGraphicsMode = false;
+    }
+
     return await chromium.launch({
-      args: [...packed.args, "--no-sandbox", "--disable-setuid-sandbox"],
+      args: [
+        ...packed.args.filter((flag) => !LAMBDA_ONLY.has(flag)),
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+      ],
       executablePath: await packed.executablePath(),
       headless: true,
     });
@@ -166,7 +230,23 @@ async function launch(): Promise<Browser> {
  * any of the site's own code, so nothing is missed.
  */
 const VITALS_PROBE = `
-  window.__pw = { lcp: null, lcpEl: null, cls: 0, tbt: 0 };
+  window.__pw = { lcp: null, lcpEl: null, cls: 0, tbt: 0, glAt: null };
+  /* A shader hero does not announce itself. It asks for a WebGL context, then
+     paints on its own clock — sometimes several hundred milliseconds later,
+     after compiling shaders and loading a texture — and none of that shows up
+     as a pending image, a running animation or a network request, so every
+     other thing we wait for below says the page is ready while the hero is
+     still black. Noting the moment the context is asked for gives us
+     something to wait from. */
+  try {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      if (/webgl/i.test(String(kind)) && window.__pw.glAt === null) {
+        window.__pw.glAt = performance.now();
+      }
+      return getContext.call(this, kind, ...rest);
+    };
+  } catch (e) {}
   try {
     new PerformanceObserver((list) => {
       const entries = list.getEntries();
@@ -430,6 +510,33 @@ async function primePage(page: Page) {
       },
       null,
       { timeout: 6_000, polling: 250 },
+    )
+    .catch(() => {});
+
+  /* Text swapped in late is a different page from text that was never there.
+     `document.fonts.ready` is the only reliable signal for it, and nothing
+     above waits on it. */
+  await page
+    .evaluate(async () => {
+      await document.fonts?.ready;
+      return null;
+    })
+    .catch(() => {});
+
+  /* And the shader. `glAt` is the moment the page asked for a WebGL context;
+     it is null on the great majority of sites, and this resolves at once for
+     them. Where it is set, give the thing time to compile and draw — a
+     three-second cap, because a canvas that is still blank after that is
+     broken rather than slow, and that is worth photographing too. */
+  await page
+    .waitForFunction(
+      () => {
+        const at = (window as unknown as { __pw?: { glAt?: number | null } })
+          .__pw?.glAt;
+        return at == null || performance.now() - at > 1200;
+      },
+      null,
+      { timeout: 3_000, polling: 150 },
     )
     .catch(() => {});
 
@@ -1785,15 +1892,16 @@ async function stitchedShot(
      hijacks scrolling can only make the loading animation imprecise. */
   if (onProgress && budget) {
     const step = Math.max(300, viewport.height);
+    const until = Date.now() + PREVIEW_DEADLINE;
     for (let target = 0, i = 0; target < total && i < 14; target += step, i += 1) {
-      if (budget.spent > PREVIEW_BUDGET) break;
+      if (budget.spent > PREVIEW_BUDGET || Date.now() > until) break;
       const y = await page.evaluate((t) => {
         window.scrollTo(0, t);
         return Math.round(window.scrollY);
       }, target);
       await page.waitForTimeout(160);
       const preview = await page
-        .screenshot({ type: "jpeg", quality: 60 })
+        .screenshot({ type: "jpeg", quality: 60, timeout: 15_000 })
         .catch(() => null);
       if (!preview) break;
       const data = `data:image/jpeg;base64,${preview.toString("base64")}`;
@@ -1817,8 +1925,14 @@ async function stitchedShot(
       quality,
       fullPage: true,
       clip: { x: 0, y: 0, width, height: total },
+      timeout: FULL_SHOT_TIMEOUT,
     })
-    .catch(() => null);
+    .catch((error) => {
+      /* Said out loud. This used to fail into a `null` that looked, from the
+         outside, exactly like a page we had chosen not to photograph. */
+      console.error("[capture] the full-page screenshot failed", error);
+      return null;
+    });
 
   if (!buffer) return null;
 
@@ -2035,15 +2149,44 @@ export async function capturePage(
        heavy site, and until now the viewer watched an empty skeleton for all
        of it and reasonably concluded nothing was happening. */
     if (onProgress) {
-      void page
-        .screenshot({ type: "jpeg", quality: 58 })
-        .then((buf) =>
-          onProgress({
-            kind: "preview",
-            data: `data:image/jpeg;base64,${buf.toString("base64")}`,
-          }),
-        )
-        .catch(() => {});
+      void (async () => {
+        /* Not the instant the DOM is ready, which is what this used to do.
+           A hero built on a shader, a video or a web font paints a second or
+           two after that, and the picture taken in between is a flat dark
+           rectangle — which, dimmed by the overlay the live view puts over
+           it, is exactly the grey screen people were watching while their
+           site loaded perfectly well behind it.
+
+           Bounded at every step, because this frame is decoration. Whatever
+           it costs must not delay the measurements, and the capture pass
+           further down sends real frames regardless. */
+        await page.waitForLoadState("load", { timeout: 6_000 }).catch(() => {});
+        await page
+          .evaluate(async () => {
+            await document.fonts?.ready;
+            const at = (
+              window as unknown as { __pw?: { glAt?: number | null } }
+            ).__pw?.glAt;
+            /* One beat for a shader that has only just been handed its
+               context, then two frames for everything else. */
+            if (at != null) await new Promise((r) => setTimeout(r, 900));
+            await new Promise((r) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => r(null))),
+            );
+            return null;
+          })
+          .catch(() => {});
+
+        const buf = await page
+          .screenshot({ type: "jpeg", quality: 58, timeout: 10_000 })
+          .catch(() => null);
+        if (!buf) return;
+
+        onProgress({
+          kind: "preview",
+          data: `data:image/jpeg;base64,${buf.toString("base64")}`,
+        });
+      })();
     }
 
     /* Layout shift is read before we scroll. Scrolling loads lazy content and
